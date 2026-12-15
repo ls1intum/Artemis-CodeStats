@@ -1,7 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { openApiFixture } from '../../../tests/fixtures/openapi'
-import { clientStep, historyBuilder, seriesFor, windowStats } from './history'
+import {
+  compareCohort,
+  clientStep,
+  historyBuilder,
+  seriesFor,
+  windowStats,
+} from './history'
 import type { Manifest } from './model'
 
 function entry(day: number, analyzerVersion = 'v1') {
@@ -117,6 +123,8 @@ test('an unavailable measurement is a gap and cannot generate movement', () => {
     [1, null, 1],
   )
   assert.equal(windowStats(points, 'operations', 28).movement, null)
+  assert.equal(compareCohort(points), null)
+  assert.equal(points[1].lines, null)
   assert.equal(windowStats(points.slice(0, 2), 'manual', 28).delta, null)
 })
 
@@ -135,4 +143,74 @@ test('client work separates missing contracts, generation, replacement and uncer
   assert.equal(clientStep(op), 'contract')
   op.specification = { state: 'unknown', reason: 'unavailable' }
   assert.equal(clientStep(op), 'review')
+})
+
+test('fixed starting membership survives temporary exits while gross movement counts returns', () => {
+  const { add, series } = history()
+  const snapshot = openApiFixture(true)
+  add(1, snapshot)
+  const [a, b] = snapshot.operations
+  const mixed = a.adoption
+  a.adoption = b.adoption
+  b.adoption = mixed
+  add(2, snapshot)
+  const changed = compareCohort(series(2))!
+  assert.equal(changed.groups.regressed.length, 1)
+  assert.equal(changed.groups.generated.length, 1)
+  assert.equal(changed.groups.added.length, 0)
+  b.adoption = a.adoption
+  a.adoption = mixed
+  add(3, snapshot)
+  const returned = compareCohort(series(3))!
+  assert.deepEqual(
+    returned.samples.map((p) => p.original),
+    [1, 0, 1],
+  )
+  assert.equal(returned.groups.retained.length, 1)
+  assert.equal(returned.groups.added.length, 0)
+  assert.equal(
+    windowStats(series(3), 'operations', Infinity).movement?.entered,
+    2,
+  )
+})
+
+test('cohort distinguishes reassignment, lost evidence and disappearance across comparable snapshots', () => {
+  const { add, series } = history()
+  const snapshot = openApiFixture()
+  const [a, b] = snapshot.operations
+  add(1, snapshot)
+  a.ownership = b.ownership
+  add(2, snapshot)
+  assert.equal(compareCohort(series(2, 'alpha'))!.groups.transferred.length, 1)
+  assert.equal(compareCohort(series(2, 'beta'))!.groups.added.length, 1)
+  assert.equal(compareCohort(series(2))!.groups.retained.length, 1)
+  a.adoption = { state: 'incomplete-analysis', reason: 'lost binding' }
+  add(3, snapshot)
+  assert.equal(compareCohort(series(3))!.groups.unconfirmed.length, 1)
+  snapshot.operations.shift()
+  add(4, snapshot)
+  assert.equal(compareCohort(series(4))!.groups.absent.length, 1)
+  snapshot.provenance.moduleMapping.sha256 = 'f'.repeat(64)
+  add(5, snapshot)
+  assert.equal(series(5).length, 1)
+  assert.equal(compareCohort(series(5)), null)
+  snapshot.provenance.repositoryUrl = 'https://github.com/test/other'
+  add(6, snapshot)
+  assert.equal(series(6).length, 1)
+})
+
+test('source lines deduplicate consumers and are unavailable when the site population cannot reconcile', () => {
+  const { add, series } = history()
+  const snapshot = openApiFixture(true)
+  add(1, snapshot)
+  assert.equal(series(1)[0].lines, 1)
+  assert.equal(series(1, 'beta')[0].lines, 0)
+  assert.equal(series(1, 'limited')[0].lines, 0)
+  snapshot.callers.push({ ...snapshot.callers[1], id: 'another caller' })
+  add(2, snapshot)
+  assert.equal(series(2)[1].lines, null)
+  if (snapshot.measurements.manualCallSites.state === 'measured')
+    snapshot.measurements.manualCallSites.value = 2
+  add(3, snapshot)
+  assert.equal(series(3)[2].lines, 1)
 })

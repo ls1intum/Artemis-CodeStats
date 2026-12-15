@@ -10,6 +10,8 @@ import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { day, dayTime } from '../migrations/format'
 import { Burndown } from './burndown'
+import { Analysis } from './analysis-view'
+import { uncertainty } from './analysis'
 import { Backlog } from './backlog'
 import { chronological } from './history'
 import { callSiteBucket } from './model'
@@ -27,6 +29,7 @@ import { Endpoints, EvidenceView, ModuleDetail, Provenance } from './views'
 
 const views = [
   'overview',
+  'analysis',
   'modules',
   'endpoints',
   'callers',
@@ -35,6 +38,7 @@ const views = [
 ] as const
 const labels = {
   overview: 'Overview',
+  analysis: 'Scope & sources',
   modules: 'Modules',
   endpoints: 'Endpoints',
   callers: 'Callers',
@@ -70,6 +74,9 @@ export function OpenApiDashboard() {
       'manual',
       'generated',
       'unresolved',
+      'unmapped',
+      'indirect',
+      'unknown-transport',
       'unbound',
       'multiple',
       'wrapper-implementation',
@@ -298,6 +305,13 @@ export function OpenApiDashboard() {
                 snapshot={snapshot}
               />
             </TabsContent>
+            <TabsContent value="analysis">
+              <Analysis
+                key={snapshot.provenance.artemisCommit + module?.id}
+                scope={scope}
+                snapshot={snapshot}
+              />
+            </TabsContent>
             <TabsContent value="modules" className="grid gap-6">
               {module && <ModuleDetail module={module} snapshot={snapshot} />}
               <Modules
@@ -378,6 +392,7 @@ function Callers({
             (c) =>
               caller === 'all' ||
               c.kind === caller ||
+              uncertainty(c) === caller ||
               callSiteBucket(c) === caller,
           )
   return (
@@ -406,6 +421,11 @@ function Callers({
             <option value="manual">Handwritten REST</option>
             <option value="generated">Generated REST</option>
             <option value="unresolved">Unresolved production</option>
+            <option value="unmapped">
+              Transport identified, unresolved binding
+            </option>
+            <option value="indirect">Indirect traces</option>
+            <option value="unknown-transport">Other unknown transport</option>
             <option value="unbound">
               No candidate operation ({unbound.length})
             </option>

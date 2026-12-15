@@ -13,12 +13,14 @@ import { ChartContainer, ChartTooltip } from '@/components/ui/chart'
 import { day, dayTime, number } from '../migrations/format'
 import raw from '@/generated/openapi-history.json?raw'
 import {
+  compareCohort,
   seriesFor,
   windowStats,
   type Archive,
   type Metric,
   type Point,
 } from './history'
+import { Cohort } from './cohort'
 import type { Manifest } from './model'
 
 // Only the digest-keyed summary travels with this lazy route. Full evidence loads on selection.
@@ -31,6 +33,10 @@ const metrics = {
   manual: [
     'Handwritten call sites',
     'Resolved production calls through handwritten HTTP, excluding wrapper implementations.',
+  ],
+  lines: [
+    'Handwritten HTTP source lines',
+    'Distinct files and lines reached by resolved handwritten callers. Shared wrappers count once per line. A single line can serve multiple operations.',
   ],
   generated: [
     'Generated call sites',
@@ -71,7 +77,11 @@ export function Burndown({
     () => seriesFor(archive, manifest, commit, moduleId),
     [manifest, commit, moduleId],
   )
-  const { metric = 'operations', days = Infinity } = useSearch({
+  const {
+    metric = 'operations',
+    days = Infinity,
+    baseline,
+  } = useSearch({
     from: '/openapi',
   })
   const navigate = useNavigate({ from: '/openapi' })
@@ -84,15 +94,23 @@ export function Burndown({
         same analyzer.
       </p>
     )
+  const from = baseline
+    ? series.slice(0, -1).findIndex((p) => p.commit === baseline)
+    : -1
+  const custom = from >= 0
   const { points, first, last, delta, movement } = windowStats(
-    series,
+    custom ? series.slice(from) : series,
     metric,
-    days,
+    custom ? Infinity : days,
   )
+  const comparison = metric === 'operations' ? compareCohort(points) : null
   const start = points[0]
   const end = points.at(-1)!
   const values = points.flatMap((p) => p[metric] ?? [])
-  const min = Math.min(...values)
+  const min = Math.min(
+    ...values,
+    ...(comparison?.samples.map((p) => p.original) ?? []),
+  )
   const max = Math.max(...values)
   const padding = Math.max(1, Math.ceil((max - min) * 0.12))
   const floor = zero ? 0 : Math.max(0, min - padding)
@@ -153,12 +171,13 @@ export function Burndown({
               <button
                 type="button"
                 key={range}
-                aria-pressed={days === range}
+                aria-pressed={!custom && days === range}
                 className="cursor-pointer rounded-md px-3 py-1 text-xs font-medium aria-pressed:bg-background aria-pressed:shadow-sm"
                 onClick={() =>
                   void navigate({
                     search: (previous) => ({
                       ...previous,
+                      baseline: undefined,
                       days: range === 7 || range === 28 ? range : undefined,
                     }),
                   })
@@ -170,6 +189,22 @@ export function Burndown({
           </div>
         </div>
       </div>
+      {baseline && !custom && (
+        <p role="status" className="bg-muted px-4 py-2 text-sm">
+          That baseline is unavailable or outside this comparable period.
+          Showing the selected range.{' '}
+          <button
+            className="underline"
+            onClick={() =>
+              void navigate({
+                search: (previous) => ({ ...previous, baseline: undefined }),
+              })
+            }
+          >
+            Clear baseline
+          </button>
+        </p>
+      )}
       <div className="grid min-w-0 gap-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_16rem] lg:gap-8">
         <div className="grid min-w-0 gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -206,7 +241,7 @@ export function Burndown({
               config={{ [metric]: { label: title, color } }}
             >
               <AreaChart
-                data={points}
+                data={comparison?.samples ?? points}
                 margin={{ top: 12, right: 18, left: 0, bottom: 0 }}
                 accessibilityLayer={false}
               >
@@ -239,7 +274,8 @@ export function Burndown({
                 <ChartTooltip
                   isAnimationActive={false}
                   content={({ active, payload }) => {
-                    const p: Point | undefined = payload?.[0]?.payload
+                    const p: (Point & { original?: number }) | undefined =
+                      payload?.[0]?.payload
                     if (!active || !p) return null
                     return (
                       <div className="grid max-w-48 gap-1 rounded-lg border bg-background p-3 text-xs shadow-lg">
@@ -251,8 +287,11 @@ export function Burndown({
                         <strong className="text-lg tabular-nums">
                           {format(p[metric])}
                         </strong>
+                        {p.original !== undefined && (
+                          <span>{number(p.original)} from starting cohort</span>
+                        )}
                         {metric === 'operations' &&
-                          p !== start &&
+                          p.commit !== start.commit &&
                           p.movement && (
                             <span>
                               {p.movement.entered} entered · {p.movement.left}{' '}
@@ -275,6 +314,18 @@ export function Burndown({
                   connectNulls={false}
                   activeDot={{ r: 5 }}
                 />
+                {comparison && (
+                  <Area
+                    type="stepAfter"
+                    dataKey="original"
+                    stroke="var(--chart-2)"
+                    strokeDasharray="5 4"
+                    strokeWidth={2}
+                    fill="none"
+                    activeDot={{ r: 3 }}
+                    isAnimationActive={false}
+                  />
+                )}
                 {[start, end].map(
                   (p) =>
                     p[metric] !== null && (
@@ -297,6 +348,21 @@ export function Burndown({
               longer range.
             </p>
           )}
+          {comparison && (
+            <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs">
+              <span className="inline-flex items-center gap-2">
+                <span
+                  className="w-6 border-t-[3px]"
+                  style={{ borderColor: color }}
+                />
+                Total with handwritten calls
+              </span>
+              <span className="inline-flex items-center gap-2">
+                <span className="w-6 border-t-2 border-dashed border-chart-2" />
+                From the starting cohort
+              </span>
+            </div>
+          )}
           <p className="text-xs text-muted-foreground">
             {points.length} comparable snapshots · {date(start.time)} –{' '}
             {date(end.time)} UTC · Counts may be partial. Gaps indicate
@@ -305,6 +371,33 @@ export function Burndown({
         </div>
         <div className="flex min-w-0 flex-col gap-4 rounded-lg bg-muted/50 p-4 text-sm">
           <h3 className="font-semibold">What changed</h3>
+          <label className="grid gap-1 text-xs text-muted-foreground">
+            Compare from
+            <select
+              className="h-8 min-w-0 max-w-full rounded-md border bg-background px-1 text-foreground"
+              value={custom ? baseline : ''}
+              onChange={(event) => {
+                const value = event.target.value
+                void navigate({
+                  search: (previous) => ({
+                    ...previous,
+                    baseline: value || undefined,
+                    days: undefined,
+                  }),
+                })
+              }}
+            >
+              <option value="">Use range start</option>
+              {series
+                .slice(0, -1)
+                .reverse()
+                .map((point) => (
+                  <option key={point.commit} value={point.commit}>
+                    {timestamp(point)} · {point.commit.slice(0, 8)}
+                  </option>
+                ))}
+            </select>
+          </label>
           <dl className="grid gap-2 tabular-nums">
             <div className="flex justify-between gap-2">
               <dt>At start</dt>
@@ -363,8 +456,15 @@ export function Burndown({
           )}
         </div>
       </div>
+      {comparison && (
+        <Cohort
+          comparison={comparison}
+          ids={archive.ids}
+          key={start.commit + end.commit + moduleId}
+        />
+      )}
       <details
-        key={metric + days + commit}
+        key={metric + start.commit + commit}
         className="border-t px-4 py-3 text-sm sm:px-6"
       >
         <summary className="cursor-pointer font-medium">
@@ -379,6 +479,7 @@ export function Burndown({
                 <th>Artemis</th>
                 <th>Count</th>
                 <th>Change</th>
+                {comparison && <th>From start</th>}
               </tr>
             </thead>
             <tbody>
@@ -405,6 +506,9 @@ export function Burndown({
                           ? signed(current - before)
                           : '—'}
                       </td>
+                      {comparison && (
+                        <td>{number(comparison.samples[i].original)}</td>
+                      )}
                     </tr>
                   )
                 })

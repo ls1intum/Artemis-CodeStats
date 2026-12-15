@@ -1,4 +1,5 @@
 import type { Manifest, Operation, Snapshot } from './model'
+import { manualLocation } from './transport'
 import { ownersOf } from './scope'
 
 export const hasManualUse = (operation: Operation) =>
@@ -19,15 +20,19 @@ export function clientStep(operation: Operation) {
 export type Metric =
   | 'operations'
   | 'manual'
+  | 'lines'
   | 'generated'
   | 'unresolved'
   | 'contracts'
   | 'transport'
 type Counts = Record<Metric, number | null>
 type Movement = { entered: number; left: number; generatedAfter: number }
-type Observation = Counts & { movement: Movement | null }
+type Members = { manual: number[]; generated: number[]; other: number[] }
+type Observation = Counts & { movement: Movement | null; members: number }
 type Entry = Manifest['snapshots'][number]
 export type Archive = {
+  ids: string[]
+  sets: Members[]
   rows: Observation[]
   revisions: Record<
     string,
@@ -43,9 +48,23 @@ function inventory(snapshot: Snapshot) {
   for (const module of snapshot.modules) scopes.set(module.id, [])
   for (const operation of snapshot.operations)
     for (const id of ownersOf(operation)) scopes.get(id)?.push(operation)
+  const byOperation = new Map<string, string[]>()
+  for (const caller of snapshot.callers) {
+    const line = manualLocation(caller)
+    if (!line) continue
+    const key = caller.operationIds[0]
+    const lines = byOperation.get(key) ?? []
+    lines.push(line.id)
+    byOperation.set(key, lines)
+  }
   const observations = new Map<
     string | undefined,
-    { counts: Counts; manual: Set<string>; generated: Set<string> }
+    {
+      counts: Counts
+      manual: Set<string>
+      generated: Set<string>
+      other: string[]
+    }
   >()
   const count = (m: Snapshot['measurements']['uniqueOperations']) =>
     m.state === 'measured' ? m.value : null
@@ -63,7 +82,11 @@ function inventory(snapshot: Snapshot) {
         )
         .map((o) => o.id),
     )
+    const lines = operations.flatMap((o) => byOperation.get(o.id) ?? [])
     const counts = {
+      // Only derive a count if the trace population reconciles to the published total.
+      lines:
+        lines.length === count(m.manualCallSites) ? new Set(lines).size : null,
       operations:
         count(m.uniqueOperations) === null || count(m.manualCallSites) === null
           ? null
@@ -78,26 +101,47 @@ function inventory(snapshot: Snapshot) {
         ? count(m.generatedTransportCounts.missing)
         : null,
     }
-    observations.set(id, { counts, manual, generated })
+    const other = operations
+      .map((o) => o.id)
+      .filter((key) => !manual.has(key) && !generated.has(key))
+    observations.set(id, { counts, manual, generated, other })
   }
   return observations
 }
 
 // Build in chronological order. Intern repeated module rows so unchanged scopes cost one index.
 export function historyBuilder() {
-  const archive: Archive = { rows: [], revisions: {} }
+  const archive: Archive = { ids: [], sets: [], rows: [], revisions: {} }
+  // Store each distinct membership once. Reuse unchanged sets even when call counts move.
+  const ids = new Map<string, number>()
+  const sets = new Map<string, number>()
+  function intern<T>(values: T[], indices: Map<string, number>, value: T) {
+    const key = JSON.stringify(value)
+    const existing = indices.get(key)
+    if (existing !== undefined) return existing
+    const index = values.push(value) - 1
+    indices.set(key, index)
+    return index
+  }
+  const op = (id: string) => intern(archive.ids, ids, id)
   const indices = new Map<string, number>()
   let previous: ReturnType<typeof inventory> | undefined
   let prior: Entry | undefined
+  let priorScope: string | undefined
   function append(entry: Entry, snapshot: Snapshot) {
+    const scope = JSON.stringify([
+      snapshot.provenance.repositoryUrl,
+      snapshot.provenance.moduleMapping.sha256,
+      entry.analyzerVersion,
+    ])
     const current = inventory(snapshot)
     const modules: Record<string, number> = Object.create(null)
-    for (const [id, { counts, manual, generated }] of current) {
+    for (const [id, { counts, manual, generated, other }] of current) {
       const before = previous?.get(id)
       let movement: Movement | null = null
       if (
         before &&
-        prior?.analyzerVersion === entry.analyzerVersion &&
+        scope === priorScope &&
         before.counts.operations !== null &&
         counts.operations !== null
       ) {
@@ -108,23 +152,27 @@ export function historyBuilder() {
           generatedAfter: exits.filter((key) => generated.has(key)).length,
         }
       }
-      const row = { ...counts, movement }
-      const key = JSON.stringify(row)
-      let index = indices.get(key)
-      if (index === undefined) {
-        index = archive.rows.push(row) - 1
-        indices.set(key, index)
-      }
+      const members = intern(archive.sets, sets, {
+        manual: [...manual].map(op),
+        generated: [...generated].map(op),
+        other: other.map(op),
+      })
+      const index = intern(archive.rows, indices, {
+        ...counts,
+        movement,
+        members,
+      })
       if (id === undefined)
         archive.revisions[entry.sha256] = {
           all: index,
           modules,
-          previous: prior?.sha256,
+          previous: scope === priorScope ? prior?.sha256 : undefined,
         }
       else modules[id] = index
     }
     previous = current
     prior = entry
+    priorScope = scope
   }
   return { archive, append }
 }
@@ -156,6 +204,8 @@ export function seriesFor(
     if (!row) break
     series.push({
       ...row,
+      members: archive.sets[row.members],
+      global: archive.sets[archive.rows[revision.all].members],
       time: Date.parse(entry.analyzedAt),
       commit: entry.artemisCommit,
     })
@@ -186,4 +236,39 @@ export function windowStats(series: Point[], metric: Metric, days: number) {
         )
       : null
   return { points, first, last, delta, movement }
+}
+
+// Compare endpoints of the window independently of gross movement between samples.
+// A route that left and returned belongs to the original cohort only once.
+export function compareCohort(points: Point[]) {
+  if (points.length < 2 || points.some((p) => p.operations === null))
+    return null
+  const start = points[0].members
+  const end = points.at(-1)!.members
+  const original = new Set(start.manual)
+  const current = new Set(end.manual)
+  const known = (set: Members) =>
+    new Set([...set.manual, ...set.generated, ...set.other])
+  const knownEnd = known(end)
+  const inventory = known(points.at(-1)!.global)
+  const groups = {
+    retained: start.manual.filter((id) => current.has(id)),
+    generated: start.manual.filter((id) => end.generated.includes(id)),
+    unconfirmed: start.manual.filter((id) => end.other.includes(id)),
+    transferred: start.manual.filter(
+      (id) => inventory.has(id) && !knownEnd.has(id),
+    ),
+    absent: start.manual.filter((id) => !inventory.has(id)),
+    regressed: end.manual.filter((id) => start.generated.includes(id)),
+    added: end.manual.filter(
+      (id) => !original.has(id) && !start.generated.includes(id),
+    ),
+  }
+  return {
+    groups,
+    samples: points.map((p) => ({
+      ...p,
+      original: p.members.manual.filter((id) => original.has(id)).length,
+    })),
+  }
 }

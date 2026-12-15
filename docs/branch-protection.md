@@ -31,7 +31,7 @@ workflows cannot access this environment's credential.
 
 The publisher also checks the workflow ref before using the key. It disables persisted checkout
 credentials, pins SSH host keys through GitHub's HTTPS metadata endpoint, gives the temporary
-private-key file mode `0600`, stages only `artemis`, `public/migrations`, `public/openapi` and `public/collection-status.json`, and removes the key
+private-key file mode `0600`, stages only `artemis`, `public/openapi` and `public/collection-status.json`, and removes the key
 on exit. An unchanged collection checks SSH access but makes no commit or push. A changed
 collection pushes its independently validated reports with that key, then builds and deploys that
 exact commit. Pull requests retain full unit, source-reproduction and browser verification.
@@ -54,8 +54,8 @@ and remove the previous key. Do not place this credential in a repository-wide s
 - Open a PR from a feature branch. The `verify` and `reports` checks and one independent approval
   must be required. Write-role contributors cannot merge it; maintainers can merge it after the
   requirements pass. Admins can use the PR-only recovery bypass when necessary.
-- Run **UI Migration Reports** on main. Check its publication, verification, deployment and
-  alert jobs. Check the independent health workflow after deployment.
+- Run **Migration Reports** on main. Check its publication, verification, deployment and
+  collection result jobs. Check the independent health workflow after deployment.
 
 References: [repository rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets),
 [ruleset API](https://docs.github.com/en/rest/repos/rules),

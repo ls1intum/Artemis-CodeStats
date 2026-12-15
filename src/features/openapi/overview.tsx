@@ -113,7 +113,25 @@ export function SnapshotSummary({
         {partial
           ? 'Partial static observations. Runtime verification is separate.'
           : 'Static counts. See evidence for runtime verification.'}{' '}
-        {sharedWarning && 'Unresolved calls limit readiness. '}
+        {scope.unscopedCallers.length > 0 ? (
+          <Link
+            className="font-medium underline underline-offset-4"
+            to="/openapi"
+            search={(previous) => ({
+              ...previous,
+              view: 'callers',
+              caller: undefined,
+              operation: undefined,
+            })}
+          >
+            Shared uncertainty · {number(scope.unscopedCallers.length)}{' '}
+            unassigned{' '}
+            {scope.unscopedCallers.length === 1 ? 'record' : 'records'} outside
+            these totals
+          </Link>
+        ) : (
+          sharedWarning && 'Unresolved calls limit readiness.'
+        )}{' '}
         <Button variant="link" className="h-auto p-0" onClick={onEvidence}>
           Analysis details
         </Button>

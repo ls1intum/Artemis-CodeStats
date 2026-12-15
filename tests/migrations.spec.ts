@@ -11,7 +11,7 @@ test('overview renders real totals, burndown and lock entries', async ({
 }) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
-  await page.goto('./')
+  await page.goto('./#/ui')
   await loaded(page)
   const manifest = await (
     await page.request.get('./migrations/index.json')
@@ -54,7 +54,7 @@ test('overview renders real totals, burndown and lock entries', async ({
       }),
     ).toBeVisible()
   }
-  await page.goto(`./#/?view=next&snapshot=${inProgress}`)
+  await page.goto(`./#/ui?view=next&snapshot=${inProgress}`)
   await loaded(page)
   for (const name of [
     'Quick wins',
@@ -88,7 +88,7 @@ test('lock entries are copied for pasting into the three Artemis lists', async (
     'clipboard permissions are Chromium-only',
   )
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-  await page.goto(`./#/?view=next&snapshot=${inProgress}`)
+  await page.goto(`./#/ui?view=next&snapshot=${inProgress}`)
   await loaded(page)
   await page
     .getByRole('button', { name: /^Copy lock entries for / })
@@ -105,7 +105,7 @@ test('lock entries are copied for pasting into the three Artemis lists', async (
 test('a module scopes the whole dashboard from the table, the picker and the URL', async ({
   page,
 }) => {
-  await page.goto(`./#/?view=modules&snapshot=${inProgress}`)
+  await page.goto(`./#/ui?view=modules&snapshot=${inProgress}`)
   await loaded(page)
   await expect(
     page.getByRole('heading', { name: 'What kind of work remains where' }),
@@ -191,7 +191,7 @@ test('a module scopes the whole dashboard from the table, the picker and the URL
   await expect(
     page.getByRole('heading', { name: 'Closest to legacy-free' }),
   ).toBeVisible()
-  await page.goto('./#/?view=modules&module=nope')
+  await page.goto('./#/ui?view=modules&module=nope')
   await loaded(page)
   await expect(page.getByRole('status')).toContainText('no module named')
 })
@@ -208,7 +208,7 @@ test('every table fits a desktop viewport without sideways scrolling', async ({
     'inventory',
     'contributors',
   ]) {
-    await page.goto(`./#/?view=${view}`)
+    await page.goto(`./#/ui?view=${view}`)
     await loaded(page)
     await expect(page.getByRole('table').first()).toBeVisible()
     const overflowing = await page.evaluate(() =>
@@ -233,7 +233,7 @@ test('contributors are ranked, linked to GitHub and windowed', async ({
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>',
     }),
   )
-  await page.goto(`./#/?view=contributors&snapshot=${inProgress}`)
+  await page.goto(`./#/ui?view=contributors&snapshot=${inProgress}`)
   await loaded(page)
   const manifest = await (
     await page.request.get('./migrations/index.json')
@@ -291,7 +291,7 @@ test('contributors are ranked, linked to GitHub and windowed', async ({
 test('pages view and per-commit snapshots resolve through patches', async ({
   page,
 }) => {
-  await page.goto('./#/?view=pages')
+  await page.goto('./#/ui?view=pages')
   await loaded(page)
   const manifest = await (
     await page.request.get('./migrations/index.json')
@@ -319,7 +319,7 @@ test('pages view and per-commit snapshots resolve through patches', async ({
     await page.request.get(`./migrations/${patched.commit}.json`)
   ).json()
   expect(manifest.bases).toContain(stored.base)
-  await page.goto(`./#/?view=modules&snapshot=${patched.commit}`)
+  await page.goto(`./#/ui?view=modules&snapshot=${patched.commit}`)
   await loaded(page)
   await expect(page.getByLabel('Snapshot')).toContainText(
     patched.commit.slice(0, 8),
@@ -336,25 +336,22 @@ test('pages view and per-commit snapshots resolve through patches', async ({
   )
 })
 
-test('a collection that stopped is announced instead of showing old numbers as current', async ({
+test('legacy UI links open the dated archive without a stale warning', async ({
   page,
 }) => {
-  const manifest = await (
-    await page.request.get('./migrations/index.json')
-  ).json()
-  const latest = Date.parse(manifest.snapshots.at(-1).date)
-  await page.clock.setFixedTime(latest + 2 * 86_400_000)
-  await page.goto('./')
+  await page.clock.setFixedTime(new Date('2035-01-01T12:00:00Z'))
+  await page.goto('./#/?view=modules&module=course')
   await loaded(page)
+  await expect(page).toHaveURL(/#\/ui\?view=modules&module=course/)
+  await expect(page.getByText('Archived.', { exact: true })).toBeVisible()
+  await expect(page.getByText(/Final collection/)).toBeVisible()
   await expect(page.getByText(/^No new data since/)).toHaveCount(0)
-  await page.clock.setFixedTime(latest + 4 * 86_400_000)
-  await page.reload()
-  await loaded(page)
-  await expect(page.getByText(/^No new data since/)).toBeVisible()
+  await page.getByRole('link', { name: 'Return to OpenAPI migration' }).click()
+  await expect(page).toHaveURL(/#\/openapi/)
 })
 
 test('requests for unknown commits fall back visibly', async ({ page }) => {
-  await page.goto('./#/?snapshot=0000000000000000000000000000000000000000')
+  await page.goto('./#/ui?snapshot=0000000000000000000000000000000000000000')
   await loaded(page)
   await expect(page.getByRole('status')).toContainText('not in the history')
 })
@@ -365,7 +362,7 @@ test('missing and invalid reports fail visibly and can recover', async ({
   await page.route('**/migrations/index.json', (route) =>
     route.fulfill({ status: 503, body: 'unavailable' }),
   )
-  await page.goto('./')
+  await page.goto('./#/ui')
   await expect(page.getByText('Migration data unavailable')).toBeVisible()
   await page.unroute('**/migrations/index.json')
   await page.getByRole('button', { name: 'Retry' }).click()
@@ -381,7 +378,7 @@ test('small-screen reflow, scoped module columns and keyboard entry point', asyn
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('./#/?view=modules&module=course')
+  await page.goto('./#/ui?view=modules&module=course')
   await loaded(page)
   const heads = await page
     .getByRole('table')
@@ -409,11 +406,11 @@ test('small-screen reflow, scoped module columns and keyboard entry point', asyn
   await expect(page.locator('main')).toBeFocused()
 })
 
-test('active dashboard has no automated WCAG A/AA violations', async ({
+test('archived UI dashboard has no automated WCAG A/AA violations', async ({
   page,
 }) => {
   const { default: AxeBuilder } = await import('@axe-core/playwright')
-  await page.goto('./')
+  await page.goto('./#/ui')
   await loaded(page)
   await expect(page.locator('.recharts-area-area').first()).toBeVisible()
   const results = await new AxeBuilder({ page })

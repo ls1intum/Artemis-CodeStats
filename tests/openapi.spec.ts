@@ -249,6 +249,13 @@ test('unavailable call evidence is not a zero bar and shared records remain sepa
   await expect(
     section(page, 'Migration and protection prerequisites'),
   ).toContainText('blocked')
+  await page.getByRole('tab', { name: 'Scope & sources' }).click()
+  await expect(
+    page.getByText(/Generated calls, no handwritten match · Unavailable/),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: /Generated calls, no handwritten match/ }),
+  ).toHaveCount(0)
 })
 
 test('calendar shows module work separately from shared analysis without a giant prerequisite list', async ({
@@ -372,9 +379,6 @@ test('active navigation and retained report cover every discovered module under 
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto('./')
-  await page
-    .getByRole('link', { name: 'OpenAPI migration', exact: true })
-    .click()
   await loaded(page)
   await expect(page).toHaveURL(/Artemis-CodeStats\/#\/openapi/)
   await expect(
@@ -713,7 +717,7 @@ test('shared unassigned calls stay visible without becoming module counts or exc
     section(page, 'Shared unresolved production calls'),
   ).toContainText('Core.dynamic')
   await expect(section(page, 'Inventory and analysis coverage')).toContainText(
-    'Shared uncertainty',
+    'Shared uncertainty · 1 unassigned record',
   )
   await page.getByRole('tab', { name: 'Overview', exact: true }).click()
   await expect(
@@ -902,8 +906,8 @@ test('a failed OpenAPI report does not stop UI modernization or navigation', asy
   await expect(
     page.getByText('OpenAPI data unavailable', { exact: true }),
   ).toBeVisible()
+  await page.getByRole('button', { name: 'Archived migrations' }).click()
   await page
-    .getByRole('navigation', { name: 'Main navigation' })
     .getByRole('link', { name: 'UI modernization', exact: true })
     .click()
   await expect(
@@ -918,7 +922,7 @@ test('a failed UI report does not stop OpenAPI or navigation', async ({
   await page.route('**/migrations/index.json', (route) =>
     route.fulfill({ status: 503, body: 'Unavailable' }),
   )
-  await page.goto('./#/')
+  await page.goto('./#/ui')
   await expect(
     page.getByText('Migration data unavailable', { exact: true }),
   ).toBeVisible()
@@ -987,14 +991,12 @@ test('a failed collection is visible without hiding the last-good dashboard', as
   await loaded(page)
   const warning = page.getByRole('complementary', { name: 'Collection status' })
   await expect(warning).toHaveAttribute('aria-live', 'polite')
-  await expect(warning).toContainText(
-    'UI modernization updated successfully (bbbbbbbb)',
-  )
+  await expect(warning).not.toContainText('UI modernization')
   await expect(warning).toContainText(
     'OpenAPI migration retains its last valid report (aaaaaaaa)',
   )
   await expect(
-    warning.getByText('Some reports could not update.', { exact: true }),
+    warning.getByText('OpenAPI collection failed.', { exact: true }),
   ).toBeVisible()
   await expect(
     page.getByRole('link', { name: 'Check the collection log' }),
@@ -1012,7 +1014,7 @@ for (const broken of ['ui', 'openapi'] as const)
       if ((broken === 'openapi') === openApi) await route.abort('failed')
       else await route.fulfill({ response })
     })
-    await page.goto(broken === 'ui' ? './#/' : './#/openapi')
+    await page.goto(broken === 'ui' ? './#/ui' : './#/openapi')
     await expect(
       page.getByText(
         broken === 'ui'
@@ -1021,8 +1023,9 @@ for (const broken of ['ui', 'openapi'] as const)
         { exact: true },
       ),
     ).toBeVisible()
-    const navigation = page.getByRole('navigation', { name: 'Main navigation' })
-    await navigation
+    if (broken === 'openapi')
+      await page.getByRole('button', { name: 'Archived migrations' }).click()
+    await page
       .getByRole('link', {
         name: broken === 'ui' ? 'OpenAPI migration' : 'UI modernization',
         exact: true,
@@ -1044,8 +1047,27 @@ test('burndown uses comparable retained evidence, supports narrow screens and op
   const chart = page.getByRole('region', { name: 'Migration burndown' })
   await expect(chart).toContainText('258 comparable snapshots')
   await expect(chart).toContainText('108 of 168 exits')
-  await expect(chart.locator('.recharts-area-curve')).toBeVisible()
+  await expect(chart.locator('.recharts-area-curve')).toHaveCount(2)
+  await expect(chart).toContainText('624 still have handwritten calls')
+  await chart.getByText('Inspect operations by outcome').click()
+  await chart.getByRole('button', { name: /Absent at end · 26/ }).click()
+  await expect(
+    chart.getByRole('link', { name: /At start/ }).first(),
+  ).toHaveAttribute('href', /snapshot=[0-9a-f]{40}/)
+  await chart.getByRole('button', { name: /Generated use · 101/ }).click()
+  await expect(
+    chart.getByRole('link', { name: /At end/ }).first(),
+  ).toHaveAttribute('href', new RegExp('snapshot=' + commit))
+  const compare = chart.getByLabel('Compare from')
+  const baseline = await compare.locator('option').nth(3).getAttribute('value')
+  await compare.selectOption(baseline!)
+  await expect(page).toHaveURL(new RegExp('baseline=' + baseline))
+  await expect(chart).toContainText('4 comparable snapshots')
+  await chart.getByRole('button', { name: 'All comparable' }).click()
+  await expect(page).not.toHaveURL(/baseline=/)
   await chart.getByLabel('Start axis at zero').check()
+  await chart.getByLabel('Burndown metric').selectOption('lines')
+  await expect(chart).toContainText('669')
   await chart.getByLabel('Burndown metric').selectOption('manual')
   await expect(chart).toContainText('1,236')
   await chart.getByRole('button', { name: '7 days' }).click()
@@ -1096,4 +1118,38 @@ test('the work queue links to endpoint evidence and filters production transport
   await expect(section(page, 'Caller evidence')).not.toContainText(
     'BaseHttp.get',
   )
+})
+
+test('scope reconciles the observed web population, source lines and unresolved traces', async ({
+  page,
+}) => {
+  const commit = '768cef591eac8cb9945a88234d9645a5c205e6e2'
+  await page.goto('./#/openapi?view=analysis&snapshot=' + commit)
+  await loaded(page)
+  const population = section(page, 'Which operations belong in the migration?')
+  await expect(population).toContainText('224 / 897')
+  await population
+    .getByRole('button', { name: /Web relevance uncertain/ })
+    .click()
+  await expect(population).toContainText('22 / 309')
+  await population.getByRole('button', { name: /Contract present/ }).click()
+  await expect(population.getByRole('link').first()).toHaveAttribute(
+    'href',
+    /view=endpoints/,
+  )
+  const lines = section(page, 'Where handwritten HTTP lives')
+  await expect(lines).toContainText('1,236')
+  await expect(lines).toContainText('669')
+  await lines.getByLabel('Client area').selectOption('programming')
+  await expect(lines).toContainText('144')
+  await lines.getByLabel('Show lines').selectOption('shared')
+  await page.setViewportSize({ width: 390, height: 850 })
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true)
+  await page.getByRole('link', { name: /736 Indirect traces/ }).click()
+  await expect(page.getByLabel('Caller records')).toHaveValue('indirect')
+  await expect(page).toHaveURL(/caller=indirect/)
 })

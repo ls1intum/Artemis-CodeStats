@@ -62,7 +62,8 @@ function mockHealth({
   active = false,
   stale = false,
   broken = false,
-  issue = false,
+  uiFailed = false,
+  openApiFailed = false,
 } = {}) {
   const calls: { url: string; method?: string; body?: unknown }[] = []
   const request: typeof fetch = async (input, init) => {
@@ -102,21 +103,26 @@ function mockHealth({
           },
         ],
       }
-    else if (url.includes('/openapi/index.json')) result = openApiManifest
+    else if (url.includes('/openapi/index.json'))
+      result = broken ? {} : openApiManifest
     else if (url.includes('/openapi/')) return new Response(openApiBytes)
-    else if (url.includes('/migrations/index.json'))
-      return new Response(JSON.stringify(broken ? {} : manifest))
-    else if (url.includes('/migrations/'))
-      return new Response(
-        readFileSync(
-          `public/migrations/${new URL(url).pathname.split('/').at(-1)}`,
-          'utf8',
-        ),
-      )
-    else if (url.includes('/issues?'))
-      result = issue
-        ? [{ title: 'UI migration collection is failing', number: 7 }]
-        : []
+    else if (url.includes('collection-status.json'))
+      result = {
+        schemaVersion: 1,
+        updatedAt: new Date(now).toISOString(),
+        attemptedCommit: latest.commit,
+        runUrl: run.html_url,
+        dashboards: {
+          ui: {
+            state: uiFailed ? 'failed' : 'archived',
+            publishedCommit: latest.commit,
+          },
+          openapi: {
+            state: openApiFailed ? 'failed' : 'success',
+            publishedCommit: latest.commit,
+          },
+        },
+      }
     else if (url.endsWith('/force-cancel') || url.endsWith('/dispatches'))
       return new Response(null, { status: 204 })
     return new Response(JSON.stringify(result))
@@ -143,7 +149,7 @@ test('independent health check cancels a stuck deployment, reports it and reques
       (c) => c.url.endsWith('/42/force-cancel') && c.method === 'POST',
     ),
   )
-  assert(calls.some((c) => c.url.endsWith('/issues') && c.method === 'POST'))
+  assert(!calls.some((c) => c.url.includes('/issues')))
   assert(
     calls.some((c) => c.url.endsWith('/dispatches') && c.method === 'POST'),
   )
@@ -154,7 +160,6 @@ test('health detects stale or invalid deployed evidence, but does not replace he
     const { request, calls } = mockHealth({
       stale: true,
       broken,
-      issue: true,
       active: true,
     })
     assert.equal(
@@ -167,10 +172,28 @@ test('health detects stale or invalid deployed evidence, but does not replace he
           now,
         )
       ).length,
-      2,
+      1,
     )
-    assert(calls.some((c) => c.url.endsWith('/issues/7/comments')))
     assert(!calls.some((c) => c.url.endsWith('/dispatches')))
+  }
+})
+
+test('archived UI failures cannot trigger recovery, but an OpenAPI failure still can', async () => {
+  for (const openApiFailed of [false, true]) {
+    const { calls, request } = mockHealth({ uiFailed: true, openApiFailed })
+    const problems = await checkHealth(
+      'owner/repo',
+      'token',
+      'https://site.test/',
+      request,
+      now,
+    )
+    assert.equal(problems.length, openApiFailed ? 1 : 0)
+    assert.equal(
+      calls.some((c) => c.url.endsWith('/dispatches')),
+      openApiFailed,
+    )
+    assert(!calls.some((c) => c.url.includes('/migrations/')))
   }
 })
 
@@ -265,7 +288,7 @@ test('workflow locks do not hold collection while Pages waits; health runs indep
   assert.match(deploy, /report\/verify-deployment.ts/)
   const health = readFileSync('.github/workflows/report-health.yml', 'utf8')
   assert.match(health, /actions: write/)
-  assert.match(health, /issues: write/)
+  assert.doesNotMatch(health + collector, /issues: write/)
   assert(!health.includes('needs:'))
 })
 
@@ -283,12 +306,7 @@ test('a healthy UI manifest cannot hide a missing or corrupt OpenAPI deployment'
     now,
   )
   assert.equal(problems.length, 1)
-  assert.match(problems[0], /openapi report is unavailable/)
-  assert(
-    calls.some(
-      (call) => call.url.endsWith('/issues') && call.method === 'POST',
-    ),
-  )
+  assert.match(problems[0], /OpenAPI report is unavailable/)
   assert(
     calls.some(
       (call) => call.url.endsWith('/dispatches') && call.method === 'POST',
@@ -309,8 +327,7 @@ test('a broken UI deployment cannot stop OpenAPI health checks', async () => {
     missing,
     now,
   )
-  assert.equal(problems.length, 1)
-  assert.match(problems[0], /ui report is unavailable/)
+  assert.deepEqual(problems, [])
   assert(calls.some((call) => call.url.includes('/openapi/index.json')))
 })
 
@@ -341,5 +358,5 @@ test('a failed collection is detected immediately even while its last-good repor
     now,
   )
   assert.equal(problems.length, 1)
-  assert.match(problems[0], /openapi collection failed/)
+  assert.match(problems[0], /OpenAPI collection failed/)
 })

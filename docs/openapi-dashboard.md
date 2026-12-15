@@ -9,7 +9,7 @@ independent: available generated code or passing compilation does not establish 
 Open `/#/openapi`, or `/Artemis-CodeStats/#/openapi` in the deployed site. Local viewing reads
 committed JSON from `public/openapi/`; it needs no Artemis server, generator checkout or GitHub token.
 
-The views cover overview metrics, sortable modules, endpoint details, callers, next steps and
+The views cover overview metrics, scope and source analysis, sortable modules, endpoint details, callers, next steps and
 evidence. Module, view, operation and snapshot selections are URL-backed, for example:
 
 ```text
@@ -26,6 +26,38 @@ Remaining work is grouped into expandable evidence records; categories can overl
 estimated task count. Shared limitations appear separately and still constrain module readiness.
 Detailed measurement reasons, percentage eligibility and provenance are available in Evidence.
 
+### Choosing the population
+
+**Scope & sources** separates the known server inventory into four disjoint groups.
+An observed web operation has a resolved production caller. Declared web scope records
+explicit evidence of intended use. Explicitly server-only operations need evidence too.
+The remainder have unknown, unassessed or incomplete relevance. Inspect each group to
+see which routes need a decision. A lack of matched callers cannot justify an exclusion.
+
+Each bar uses the selected group size as its denominator. Contract and transport matches
+can overlap. The four caller states partition the group into generated matches without
+handwritten matches, mixed, handwritten without generated matches, and no confirmed
+caller. These are descriptive shares of the retained evidence. Unknowns stay in the
+denominator. They cannot establish exclusive adoption or relax the percentage eligibility,
+verification and enforcement requirements in Evidence. An unavailable inventory has no
+shares. Selecting a bar reveals the exact operations.
+
+**Where handwritten HTTP lives** follows resolved manual production records through
+the ordered source chain to the last invocation, falling back to the caller location for
+direct use. Grouping by file and line measures source concentration. One consumer is one
+call site regardless of wrapper depth. A line can serve multiple routes or contain more
+than one expression, so its count cannot estimate edits. Client-area and server-owner
+filters intersect. The replacement filter requires every matching route on a line to
+have a present contract, available transport and resolved owner within that selection.
+Always check other uses of shared helpers before editing.
+
+**What remains unresolved?** first separates records with identified transport. Of the
+rest, an indirect trace has source-chain evidence but no resolved transport. The final group
+has neither. A callback or branching helper can contribute an uncertain trace alongside
+concrete calls already counted. Each record belongs to one group. These are investigation
+records and cannot be added to the number of HTTP requests or remaining edits. The
+Callers view also filters independently by the number of candidate operations.
+
 ### Reading the burndown
 
 Start with **Operations with handwritten calls**. A method and path with one or more
@@ -34,11 +66,11 @@ generated callers. Switching the last handwritten caller can therefore move the 
 Adding a second caller to the same operation affects call sites only. An unresolved
 call is an analysis gap, and a zero backlog alone cannot establish completion.
 
-- Use the metric selector for handwritten, generated or unresolved call sites, missing
+- Use the metric selector for distinct handwritten source lines, handwritten, generated or unresolved call sites, missing
   contracts or missing transport. The last two include known server operations with no
-  evidenced web caller. Counts may be partial. Missing measurements produce gaps.
+  evidenced web caller. Source lines are available only when the traced records reconcile with the published handwritten site count. Counts may be partial. Missing measurements produce gaps.
 - Pick 7 days, 28 days or all comparable observations. The first observation inside
-  the window is the baseline. The time axis uses UTC source commit times and ends at
+  the window is the baseline. Use **Compare from** to pin a specific earlier snapshot. The time axis uses UTC source commit times and ends at
   the selected snapshot. Each step represents a retained observation. The vertical
   scale fits the data by default and can start at zero for absolute context.
 - **What changed** reconciles the start and end using method/path identities entering
@@ -47,7 +79,16 @@ call is an analysis gap, and a zero backlog alone cannot establish completion.
   scope changes, deletions and changes in static matching can also cause exits.
   Inspect the largest change through the linked source comparison, which can span
   several commits. The expandable table gives keyboard access to each snapshot.
-- Comparisons stop at an analyzer version change, a missing or changed snapshot digest
+- **Starting cohort** follows the exact set of handwritten identities in the baseline.
+  At each observation the dashed line counts the intersection with the current backlog.
+  At the end, every starting identity is still handwritten, shows generated use without
+  a handwritten match, has lost positive evidence, moved outside the selected ownership
+  scope or is absent from the known inventory. The ending backlog equals the retained
+  identities plus possible regressions and other additions. Temporary exits and returns
+  affect gross changes but count once here. Removed and transferred identities link to
+  the starting snapshot. The other outcomes link to the end. Any unavailable backlog
+  measurement suppresses this comparison.
+- Comparisons stop at a repository, analyzer version or mapping change, a missing or changed snapshot digest
   or a gap in server ownership history. Earlier revisions remain selectable. A warning
   appears when the newest retained source revision is over three days old. Its date
   is independent of the last collection attempt.
@@ -69,7 +110,7 @@ The chart metric, window and caller filter can be shared, for example
 Before development and production builds, [the history builder](../report/openapi/prepare-history.ts)
 reads one retained report at a time through the same digest, identity and schema checks
 used by report verification. It writes a compact index to the ignored generated directory.
-Identical module summaries share storage. The lazy OpenAPI route joins this index by
+Identical module summaries and sets of operation identities share storage. The lazy OpenAPI route joins this index by
 digest and checks predecessor continuity, so opening the dashboard only downloads the
 selected full report. Rebuild after collecting new reports. The collector and historical
 artifacts retain their original format and evidence.
@@ -210,23 +251,21 @@ completion claims.
 
 The baseline and acceptance fixtures intentionally remain tied to those revisions. Their counts
 describe those snapshots, not the latest dashboard data. The manifest identifies the latest retained
-snapshot; report verification checks the newest retained OpenAPI snapshot. Each dashboard can retain a different last-good revision after a collection failure.
+snapshot; report verification checks the newest retained OpenAPI snapshot. The UI archive has its own fixed revision.
 
 ## Collection and reproduction
 
 Use **Node 24, npm and a JDK 17+**. Required JavaParser/Gson JARs are tracked in `report/server/lib/`.
-Both collectors accept `--repo`, `--ref` and `--output`. Refresh against the committed submodule pin:
+The collector accepts `--repo`, `--ref` and `--output`. Refresh against the committed submodule pin:
 
 ```sh
 git submodule update --init artemis
 artemis_revision=$(git rev-parse HEAD:artemis)
-npm run report:ui -- --ref "$artemis_revision"
 npm run report:openapi -- --ref "$artemis_revision"
 npm run report:openapi:verify
 ```
 
-UI collection is incremental; use `--rebuild` after changing its analyzer. OpenAPI requires an explicit
-`--ref`; UI defaults to `HEAD`. The OpenAPI collector discovers the committed specification and uses
+Pass the Artemis revision explicitly. The OpenAPI collector discovers the committed specification and uses
 tracked mapping/evidence defaults. `--spec`, `--spec-ref`, `--raw-spec`, `--raw-spec-ref`,
 `--generation-evidence`, `--mapping` and `--evidence` support alternate inputs; use a separate output
 directory for experiments. `--raw-spec-ref` requires `--raw-spec`.
@@ -255,43 +294,36 @@ To reproduce from a sibling checkout without changing public artifacts:
 ```sh
 artemis_revision=$(git rev-parse HEAD:artemis)
 source_repo=/path/to/Artemis
-reproduction_dir=$(mktemp -d)
-cp -R public/migrations "$reproduction_dir/migrations"
-npm run report:ui -- --repo "$source_repo" --ref "$artemis_revision" --output "$reproduction_dir/migrations"
-diff -r public/migrations "$reproduction_dir/migrations"
-npm run report:openapi:verify -- --repo "$source_repo" --ref "$artemis_revision" --ui-manifest "$reproduction_dir/migrations/index.json"
+npm run report:openapi:verify -- --repo "$source_repo" --ref "$artemis_revision"
 ```
 
-The copied UI cache preserves contributor identities and timestamps, avoiding authenticated lookups
-for unchanged evidence. Verification accepts `--repo`, `--ref`, `--output` and `--ui-manifest` overrides.
 For experimental OpenAPI inputs, run the collector with a temporary `--output`; a fresh manifest
 contains only that revision, so compare its snapshot rather than the whole historical index.
 
 ## CI and verification
 
-The [collection workflow](../.github/workflows/daily-report.yml) fetches `origin/develop` and attempts
-both dashboards at that explicit SHA in separate child processes and temporary output directories.
-UI validates every base/patch and summary; OpenAPI validates history and independently reproduces
-its newest report. Only a successful producer replaces its published directory. Failed collection,
-validation, partial writes or timeouts leave that dashboard's previous files unchanged. The other
-producer can still publish. `public/collection-status.json` records each result and last-good revision;
-the shared banner shows failures with a collection-log link. Repeated identical results create no
-heartbeat-only commits. If both producers fail, the previous submodule pin is retained.
+The [collection workflow](../.github/workflows/daily-report.yml) checks `origin/develop`
+hourly and on dispatch. It collects OpenAPI at that SHA in a temporary directory,
+validates every retained snapshot and independently reproduces the latest. Only verified
+output replaces the public directory. Failures and timeouts preserve the previous files
+and submodule pin. The status file records the attempted commit, run link, published
+OpenAPI commit and frozen UI revision. Older UI failures are ignored. Repeated identical
+results produce no heartbeat commit.
 
-After protected SSH publication, report-only deployment builds the already-reviewed application
-without rerunning unrelated producer tests. Each live dashboard is verified independently against
-its own expected last-good manifest. A separate result job marks partial collection failure after
-deployment and keeps the tracking issue open. The independent health monitor checks both upstream
-lags separately, detects failed collection status, and can request recovery. Scheduled runs retry both
-producers automatically. Shared checkout, dependency or build failures can still block a new deploy;
-GitHub Pages keeps the previous deployment, and the health monitor/issue reports the failure.
+The main-only deploy key publishes the validated evidence. The reusable Pages workflow
+builds the exact commit and verifies both the active report and the archive against their
+respective manifests. The result job reports collection failure after deployment, allowing
+the banner to link to the failed run. The independent health check cancels stalled runs,
+compares deployed OpenAPI evidence with upstream, checks failure status and requests
+recovery when no healthy collector is active. Problems fail the Actions run directly.
+The UI archive never triggers retries for lag. See [publication rules](branch-protection.md).
 
 Dashboard components and loaders are lazy-loaded behind separate route error boundaries. A failed
 report or route chunk does not remove shared navigation or prevent loading the other dashboard.
 An unavailable optional status file does not stop either report.
 
-[PR CI](../.github/workflows/ci.yml) retains all quality gates: branch-head UI regeneration at its own
-latest revision, independent OpenAPI reproduction, source acceptance, and an artifact diff check.
+[PR CI](../.github/workflows/ci.yml) validates the frozen UI archive, independently reproduces the
+OpenAPI report and checks source acceptance and artifact diffs.
 It also runs the standard checks and full Chromium/Firefox browser suite. Local checks are:
 
 ```sh

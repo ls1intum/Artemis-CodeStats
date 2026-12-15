@@ -6,42 +6,21 @@ Migration reports for the [Artemis learning platform](https://github.com/ls1intu
 [UI methodology](docs/migration-dashboard.md) ·
 [OpenAPI methodology](docs/openapi-dashboard.md)
 
-## Active: client UI modernization
+## OpenAPI migration
 
-Retiring Bootstrap, ng-bootstrap and PrimeNG from the Artemis client for Tailwind and the TUM AET UI
-kit. Bootstrap is measured with Artemis's own `no-bootstrap-classes` lint rule and regression-lock
-list; PrimeNG, ng-bootstrap and TUM AET UI by what each unit uses. Every first-parent commit on
-`develop` since the [TUM AET UI package adoption on August 4, 2026](https://github.com/ls1intum/Artemis/pull/13323)
-is a full snapshot that can be selected and compared (weekly samples back to the
-[kit pilot on July 17](https://github.com/ls1intum/Artemis/pull/13226)).
-The dashboard shows the trends per dependency, which pull requests moved them, which modules,
-pages and shared components block progress, which directories can be locked now, and which
-Bootstrap classes, PrimeNG and ng-bootstrap usages remain with the TUM AET UI component that
-replaces them, and who moved the migration: a contributor leaderboard credits every
-integrated commit to its GitHub author.
+The dashboard opens at [OpenAPI migration](https://ls1intum.github.io/Artemis-CodeStats/#/openapi).
+Select a server module and a revision, then choose the question you need to answer.
 
-Once all tracked units are legacy-free, Next steps shows the remaining stylesheet
-checks separately. Literal colors count toward style hits even without a Bootstrap
-dependency. The client lock parser follows the named settings import in the committed
-ESLint configuration without evaluating the configuration.
-
-The signals/decoratorless and DTO dashboards are archived under **Archived migrations**.
-Their data is preserved; their collection has stopped.
-
-## Active: OpenAPI migration
-
-The **OpenAPI migration** dashboard at `/#/openapi` provides Overview, Modules, Endpoints,
-Callers, Next steps and Evidence views. It measures specification coverage against an independent
-server-operation inventory, generated transport availability and actual production adoption
-separately. Module filters follow server ownership and retain callers from other client areas.
-Direct calls and supported wrapper, inheritance and adapter chains are assessed, with source
-links, scoped next steps and readiness prerequisites. Module, view, operation and snapshot
-selections can be shared in the URL.
-
-The burndown tracks operations with handwritten callers and reconciles additions
-and exits across comparable snapshots. Filter by owner, change the metric or time
-window, and drill into the work queue to find operations with generated transport
-or missing contracts. UI modernization and generated HTTP adoption progress independently.
+- **How much work remains?** The burndown shows operations with handwritten production
+  calls. Compare any two compatible snapshots. The dashed line follows the original
+  set, while the solid line includes incoming work. Inspect the routes behind each
+  outcome, including lost evidence, transfers and potential regressions.
+- **What counts?** In **Scope & sources**, compare observed web operations with the
+  full server inventory. Inspect uncertain routes and unresolved traces. Follow
+  consumers to shared HTTP lines by client area, independent of server ownership.
+- **Where can we make a change?** The work queue separates candidates with generated
+  methods from missing contracts, generation gaps and uncertain mappings. Follow an
+  endpoint to the exact caller chain, specification and server implementation.
 
 Retained snapshots are stored in `public/openapi/`; the manifest identifies their Artemis
 revisions and analyzer versions. See the [OpenAPI methodology](docs/openapi-dashboard.md) for
@@ -49,6 +28,15 @@ measurement definitions, pinned source expectations, limitations and reproductio
 Optional exceptions, verification, enforcement and web-relevance records are configured in
 `report/openapi/evidence.json` (or `--evidence <file>`). Missing or stale evidence cannot
 establish runtime migration or protection.
+
+## Archived migrations
+
+[UI modernization](https://ls1intum.github.io/Artemis-CodeStats/#/ui) preserves 1,156 snapshots through
+[991ef0a5](https://github.com/ls1intum/Artemis/commit/991ef0a53584da6d20d4984434be29d063957188).
+All 1,067 tracked units in that snapshot were free of the three tracked legacy dependencies.
+Stylesheet findings, historical comparisons, contributors and module details remain available.
+Old root links with UI filters redirect to the archive. Signals/decoratorless and DTO history
+remain in the same archive menu.
 
 ## Develop and verify
 
@@ -71,25 +59,21 @@ To include the committed-source acceptance audit, initialize the Artemis submodu
 `git submodule update --init artemis` and run `OPENAPI_AUDIT_REPO=artemis npm test`.
 Without that variable, the audit is skipped.
 
-## Refresh reports
+## Refresh OpenAPI evidence
 
 ```sh
 git submodule update --init artemis
 artemis_revision=$(git rev-parse HEAD:artemis)
-npm run report:ui -- --ref "$artemis_revision"
 npm run report:openapi -- --ref "$artemis_revision"
-npm run report:openapi:verify # isolated rebuild, history validation and matching UI revision
+npm run report:openapi:verify
 ```
 
-Collectors read committed Artemis trees with `git archive` and never change the source
-working tree. UI collection is incremental; use `--rebuild` after changing its analyzer.
-OpenAPI fingerprints invalidate stale inputs automatically; `--rebuild` forces extraction.
-Both collectors accept `--repo`, `--ref` and `--output` for isolated reproduction; see the
-[OpenAPI collection instructions](docs/openapi-dashboard.md#collection-and-reproduction).
-The workflow checks `origin/develop` hourly, collects both reports at one SHA, commits validated reports with
-`GITHUB_TOKEN`, and deploys that exact commit to Pages; see
-[collection runs](https://github.com/ls1intum/Artemis-CodeStats/actions/workflows/daily-report.yml)
-and the [collection notes](docs/migration-dashboard.md#collection-and-publication).
+The collector reads committed Artemis trees with `git archive`. Input fingerprints
+invalidate stale results. Use `--rebuild` for fresh extraction or `--output` for isolated
+experiments. The [hourly workflow](https://github.com/ls1intum/Artemis-CodeStats/actions/workflows/daily-report.yml)
+checks `origin/develop`, validates OpenAPI history and reproduces the new snapshot
+before publication. Failure preserves the previous pin and report. See the
+[collection instructions](docs/openapi-dashboard.md#collection-and-reproduction).
 
 Built with React, TypeScript, Vite, Tailwind, shadcn/ui, TanStack Router, Recharts and Zod.
 The report pipeline uses the TypeScript and Angular compilers.

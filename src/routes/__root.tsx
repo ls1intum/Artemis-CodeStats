@@ -12,7 +12,7 @@ import { Toaster } from '@/components/ui/sonner'
 
 export function RootLayout() {
   const currentPath = useRouterState().location.pathname
-  const archived = ['/decoratorless', '/dto-usage'].includes(currentPath)
+  const archived = ['/ui', '/decoratorless', '/dto-usage'].includes(currentPath)
   return (
     <div className="min-h-screen bg-background text-foreground">
       <a
@@ -28,7 +28,7 @@ export function RootLayout() {
       </a>
       <header className="border-b bg-card px-4 sm:px-8">
         <div className="mx-auto max-w-[1440px] flex flex-wrap items-center justify-between gap-4 py-4">
-          <Link to="/" className="flex items-center gap-3">
+          <Link to="/openapi" className="flex items-center gap-3">
             <span className="rounded-lg bg-primary p-2 text-primary-foreground">
               <Activity size={22} />
             </span>
@@ -37,7 +37,7 @@ export function RootLayout() {
                 Artemis CodeStats
               </span>
               <span className="block text-xs text-muted-foreground">
-                Artemis client migration reports
+                Artemis migration reports
               </span>
             </span>
           </Link>
@@ -45,13 +45,6 @@ export function RootLayout() {
             aria-label="Main navigation"
             className="flex flex-wrap gap-1 text-sm"
           >
-            <Link
-              to="/"
-              aria-current={currentPath === '/' ? 'page' : undefined}
-              className={`rounded-md px-3 py-2 font-medium ${currentPath === '/' ? 'bg-accent text-accent-foreground' : 'text-muted-foreground'}`}
-            >
-              UI modernization
-            </Link>
             <Link
               to="/openapi"
               aria-current={currentPath === '/openapi' ? 'page' : undefined}
@@ -77,6 +70,15 @@ export function RootLayout() {
                 className="w-60 p-2"
                 aria-label="Archived migrations"
               >
+                <PopoverClose asChild>
+                  <Link
+                    to="/ui"
+                    aria-current={currentPath === '/ui' ? 'page' : undefined}
+                    className="block rounded px-3 py-2 hover:bg-accent"
+                  >
+                    UI modernization
+                  </Link>
+                </PopoverClose>
                 <PopoverClose asChild>
                   <Link
                     to="/decoratorless"
@@ -106,19 +108,19 @@ export function RootLayout() {
       </header>
       {archived && (
         <aside
-          id="main-content"
+          id={currentPath === '/ui' ? undefined : 'main-content'}
           tabIndex={-1}
           className="mx-auto max-w-[1440px] m-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"
         >
           <strong>Archived.</strong> This report is no longer refreshed by the
           scheduled workflow.{' '}
-          <Link className="underline" to="/">
-            Return to UI modernization
+          <Link className="underline" to="/openapi">
+            Return to OpenAPI migration
           </Link>
           .
         </aside>
       )}
-      <CollectionStatusBanner />
+      {!archived && <CollectionStatusBanner />}
       <Outlet />
       <Toaster />
       <footer className="border-t bg-card px-6 py-6 text-xs text-muted-foreground">

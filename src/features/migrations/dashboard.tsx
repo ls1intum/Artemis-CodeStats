@@ -4,8 +4,6 @@ import {
   useNavigate,
   useSearch,
 } from '@tanstack/react-router'
-import { TriangleAlert } from 'lucide-react'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { day } from './format'
 import { inventoryOf, repoUrl, views, type View } from './model'
@@ -34,9 +32,9 @@ const viewLabel: Record<View, string> = {
 }
 
 export function MigrationDashboard() {
-  const loaded = useLoaderData({ from: '/' })
-  const search = useSearch({ from: '/' })
-  const navigate = useNavigate({ from: '/' })
+  const loaded = useLoaderData({ from: '/ui' })
+  const search = useSearch({ from: '/ui' })
+  const navigate = useNavigate({ from: '/ui' })
   const update = (patch: Partial<typeof search>) =>
     void navigate({ search: (previous) => ({ ...previous, ...patch }) })
   const { manifest } = loaded
@@ -70,8 +68,6 @@ export function MigrationDashboard() {
       i >= from && Date.parse(s.date) <= Date.parse(loaded.snapshot.date),
   )
   const latest = manifest.snapshots.at(-1)!
-  // Artemis integrates commits every working day; three quiet days mean collection stopped.
-  const stale = Date.now() - Date.parse(latest.date) > 3 * 86_400_000
   const view = search.view ?? 'overview'
   const kit = new Set(detail.kit)
   return (
@@ -85,6 +81,10 @@ export function MigrationDashboard() {
           <h1 className="text-2xl font-semibold tracking-tight">
             Client UI modernization
           </h1>
+          <p className="mt-1 text-sm font-medium">
+            Final collection · {day(latest.date, true)} ·{' '}
+            {manifest.snapshots.length.toLocaleString('en-US')} snapshots
+          </p>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
             Retiring Bootstrap, ng-bootstrap and PrimeNG from the Artemis client
             for Tailwind and the TUM AET UI kit. Bootstrap is measured with
@@ -112,23 +112,6 @@ export function MigrationDashboard() {
           onChange={update}
         />
       </div>
-      {stale && (
-        <Alert variant="destructive">
-          <TriangleAlert aria-hidden="true" />
-          <AlertTitle>No new data since {day(latest.date, true)}</AlertTitle>
-          <AlertDescription>
-            The newest collected Artemis commit is from {day(latest.date, true)}
-            ; the hourly collection is probably failing. Every number below
-            describes that commit, not today's develop.{' '}
-            <a
-              className="underline underline-offset-4"
-              href="https://github.com/ls1intum/Artemis-CodeStats/actions/workflows/daily-report.yml"
-            >
-              Collection runs
-            </a>
-          </AlertDescription>
-        </Alert>
-      )}
       {(search.snapshot && search.snapshot !== snapshot.commit) ||
       (search.compare && search.compare !== compare.commit) ? (
         <p role="status" className="text-sm text-destructive">
@@ -150,8 +133,8 @@ export function MigrationDashboard() {
           Showing the <strong>{module}</strong> module only: every number, trend
           and table below counts its units.{' '}
           <Link
-            from="/"
-            to="/"
+            from="/ui"
+            to="/ui"
             search={(previous) => ({ ...previous, module: undefined })}
             className="underline underline-offset-4"
           >

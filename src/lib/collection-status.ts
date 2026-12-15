@@ -19,7 +19,14 @@ export const collectionStatusSchema = z
         const url = new URL(value)
         return url.protocol === 'https:' && url.hostname === 'github.com'
       }),
-    dashboards: z.object({ ui: dashboard, openapi: dashboard }).strict(),
+    dashboards: z
+      .object({
+        ui: dashboard.extend({
+          state: z.enum(['success', 'failed', 'archived']),
+        }),
+        openapi: dashboard,
+      })
+      .strict(),
   })
   .strict()
 export type CollectionStatus = z.infer<typeof collectionStatusSchema>

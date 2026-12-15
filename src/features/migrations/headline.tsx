@@ -99,7 +99,7 @@ export function Headline({
             · {number(lockableUnits)} units in {number(t.lockableDirs)}{' '}
             directories can be locked now ·{' '}
             <Link
-              to="/"
+              to="/ui"
               search={(previous) => ({ ...previous, view: 'next' })}
               className="underline underline-offset-4"
             >
