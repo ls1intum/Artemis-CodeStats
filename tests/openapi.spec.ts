@@ -1210,6 +1210,11 @@ test('overview leads into shareable work groups, source evidence and the unresol
   ).toBeVisible()
   await page.getByRole('tab', { name: 'Overview' }).click()
   await page.setViewportSize({ width: 375, height: 844 })
+  const selector = page.getByLabel('OpenAPI snapshot')
+  await expect
+    .poll(() => selector.evaluate((el) => el.clientWidth))
+    .toBeGreaterThan(310)
+  await expect(progress).toBeVisible()
   await page.screenshot({
     path: testInfo.outputPath('migration-mobile.png'),
     fullPage: true,

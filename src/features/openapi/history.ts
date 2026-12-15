@@ -5,6 +5,26 @@ import { ownersOf } from './scope'
 export const hasManualUse = (operation: Operation) =>
   operation.adoption.state === 'manual' || operation.adoption.state === 'mixed'
 
+// Keep a small number of equally spaced integer labels, even on a flat series.
+export function countAxis(min: number, max: number, zero: boolean) {
+  if (!Number.isFinite(min) || !Number.isFinite(max))
+    return { floor: 0, ceiling: 1, ticks: [0, 1] }
+  const low = zero ? 0 : Math.max(0, min - 1)
+  const high = max + 1
+  const target = Math.max(1, (high - low) / 4)
+  const unit = 10 ** Math.floor(Math.log10(target))
+  const step = [1, 2, 2.5, 5, 10]
+    .map((n) => n * unit)
+    .find((n) => Number.isInteger(n) && n >= target)!
+  const floor = Math.floor(low / step) * step
+  const ceiling = Math.ceil(high / step) * step
+  const ticks = Array.from(
+    { length: 1 + (ceiling - floor) / step },
+    (_, i) => floor + i * step,
+  )
+  return { floor, ceiling, ticks }
+}
+
 export function clientStep(operation: Operation) {
   if (operation.specification.state === 'missing') return 'contract'
   if (operation.specification.state !== 'present') return 'review'

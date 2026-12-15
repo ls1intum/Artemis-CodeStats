@@ -117,12 +117,12 @@ export function OpenApiDashboard() {
             methods.
           </p>
         </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <label className="flex min-w-0 items-center gap-2 text-sm">
-            Snapshot
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-3 sm:w-auto">
+          <label className="grid w-full min-w-0 items-center gap-1 text-sm sm:flex sm:w-auto sm:gap-2">
+            <span className="whitespace-nowrap">Snapshot</span>
             <select
               aria-label="OpenAPI snapshot"
-              className={selectClass}
+              className={selectClass + ' w-full sm:w-auto max-sm:text-[13px]'}
               value={snapshot.provenance.artemisCommit}
               onChange={(event) =>
                 update({

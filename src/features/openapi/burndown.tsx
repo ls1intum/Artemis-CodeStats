@@ -14,6 +14,7 @@ import { day, dayTime, number } from '../migrations/format'
 import raw from '@/generated/openapi-history.json?raw'
 import {
   compareCohort,
+  countAxis,
   seriesFor,
   windowStats,
   type Archive,
@@ -113,8 +114,7 @@ export function Burndown({
     ...(comparison?.samples.map((p) => p.original) ?? []),
   )
   const max = Math.max(...values)
-  const padding = Math.max(1, Math.ceil((max - min) * 0.12))
-  const floor = zero ? 0 : Math.max(0, min - padding)
+  const { floor, ceiling, ticks } = countAxis(min, max, zero)
   const color =
     metric === 'generated'
       ? 'var(--chart-2)'
@@ -266,7 +266,8 @@ export function Burndown({
                 />
                 <YAxis
                   allowDecimals={false}
-                  domain={[floor, max + padding]}
+                  domain={[floor, ceiling]}
+                  ticks={ticks}
                   width={48}
                   tickLine={false}
                   axisLine={false}

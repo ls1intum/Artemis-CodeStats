@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { openApiFixture } from '../../../tests/fixtures/openapi'
 import {
   compareCohort,
+  countAxis,
   clientStep,
   historyBuilder,
   seriesFor,
@@ -10,6 +11,13 @@ import {
   weeklyMovement,
 } from './history'
 import type { Manifest } from './model'
+
+test('count axis uses whole, evenly spaced labels for the backlog, flat and zero-based views', () => {
+  assert.deepEqual(countAxis(624, 785, false).ticks, [600, 650, 700, 750, 800])
+  assert.deepEqual(countAxis(705, 705, false).ticks, [704, 705, 706])
+  assert.deepEqual(countAxis(0, 0, false).ticks, [0, 1])
+  assert.deepEqual(countAxis(624, 785, true).ticks, [0, 200, 400, 600, 800])
+})
 
 function entry(day: number, analyzerVersion = 'v1') {
   return {
