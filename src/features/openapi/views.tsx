@@ -1,3 +1,6 @@
+import { useNavigate, useSearch } from '@tanstack/react-router'
+import { Recommendation } from './backlog'
+import { usage, reviewTargets, type Plan } from './plan'
 import { Button } from '@/components/ui/button'
 import type { ModuleAssessment, Operation, Snapshot } from './model'
 import { scopeReport } from './scope'
@@ -60,19 +63,67 @@ export function Endpoints({
   snapshot,
   onSelect,
   operation,
+  plan,
 }: {
   scope: Scope
   snapshot: Snapshot
   onSelect: (id: string) => void
   operation?: Operation
+  plan: Plan
 }) {
+  const { usage: filter = 'all' } = useSearch({ from: '/openapi' })
+  const navigate = useNavigate({ from: '/openapi' })
+  const { manual, generated } = usage(scope.operations)
+  const observed = new Set([...manual, ...generated])
+  const suggestions = reviewTargets(snapshot, scope)
+  const leads = scope.operations.filter(
+    (o) => !observed.has(o) && suggestions.has(o.id),
+  )
+  const rows = {
+    leads,
+    all: scope.operations,
+    generated,
+    manual,
+    mixed: manual.filter((o) => o.adoption.state === 'mixed'),
+    other: scope.operations.filter((o) => !observed.has(o)),
+  }
+  const labels = {
+    leads: 'Unconfirmed leads',
+    all: 'All endpoints',
+    generated: 'Generated only',
+    manual: 'Still handwritten',
+    mixed: 'Mixed use',
+    other: 'No confirmed caller',
+  }
+
   return (
     <>
       {operation && (
-        <Section
-          title={operation.id}
-          description="Endpoint details preserve handler variants and independent evidence states."
-        >
+        <Section title={operation.id}>
+          <Recommendation
+            plan={plan}
+            operation={operation}
+            snapshot={snapshot}
+          />
+          {suggestions.has(operation.id) && (
+            <div className="grid gap-2 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm">
+              <h3 className="font-medium">
+                Unconfirmed matches · {suggestions.get(operation.id)!.length}{' '}
+                call sites
+              </h3>
+              <p>
+                These URL builders or multi-request functions point here. Check
+                the execution path. These records remain outside confirmed
+                counts.
+              </p>
+              <Evidence
+                provenance={snapshot.provenance}
+                locations={suggestions
+                  .get(operation.id)!
+                  .map((c) => c.location)}
+              />
+            </div>
+          )}
           <p className="text-sm">
             Server ownership:{' '}
             {operation.ownership.state === 'resolved'
@@ -156,15 +207,46 @@ export function Endpoints({
       )}
       <Section
         title="Endpoints"
-        description="One row per uppercase method and normalized path. Ambiguous ownership and conditional variants remain explicit."
+        description="Handwritten includes mixed use. Unconfirmed leads are a subset of endpoints without a confirmed caller."
       >
+        <div
+          role="group"
+          aria-label="Endpoint usage"
+          className="flex flex-wrap gap-2"
+        >
+          {(Object.keys(labels) as (keyof typeof labels)[]).map((k) => (
+            <button
+              type="button"
+              className="cursor-pointer rounded-lg border px-3 py-2 text-sm aria-pressed:border-blue-800 aria-pressed:bg-blue-800 aria-pressed:text-white"
+              aria-pressed={filter === k}
+              key={k}
+              onClick={() =>
+                void navigate({
+                  search: (p) => ({
+                    ...p,
+                    usage: k === 'all' ? undefined : k,
+                    operation: undefined,
+                  }),
+                  resetScroll: false,
+                })
+              }
+            >
+              {labels[k]} · {rows[k].length}
+            </button>
+          ))}
+        </div>
         <PagedList
+          key={filter}
           title="Endpoints"
-          items={scope.operations}
+          items={rows[filter]}
           text={(operation) =>
-            `${operation.id} ${operation.specification.state} ${operation.generatedTransport.state} ${operation.adoption.state} ${operation.webRelevance.state}`
+            `${operation.id} ${operation.ownership.state === 'resolved' ? operation.ownership.moduleId : ''} ${operation.variants.map((v) => v.handler.symbol).join(' ')} ${operation.specification.state} ${operation.generatedTransport.state} ${operation.adoption.state} ${operation.webRelevance.state}`
           }
-          empty="No inventoried operations; inspect the module's no-REST evidence or inventory limitation."
+          empty={
+            scope.operations.length
+              ? 'No matching endpoints. Clear the search or change the usage filter.'
+              : 'No inventoried operations in this module.'
+          }
         >
           {(operation) => (
             <>

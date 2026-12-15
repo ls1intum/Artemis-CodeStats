@@ -40,6 +40,13 @@ const openApiSearchSchema = z.object({
   snapshot: openApiSearchValue,
   caller: openApiSearchValue,
   baseline: openApiSearchValue,
+  action: openApiSearchValue,
+  batch: openApiSearchValue,
+  q: openApiSearchValue,
+  usage: z
+    .enum(['manual', 'generated', 'mixed', 'other', 'leads', 'all'])
+    .optional()
+    .catch(undefined),
   metric: z
     .enum([
       'operations',

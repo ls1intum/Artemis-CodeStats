@@ -322,6 +322,34 @@ export const callerSchema = z
     operationIds: ids,
     mapping,
     generatedMethodId: text.optional(),
+    // Supplemental review evidence never changes the legacy one-caller/one-route partition.
+    review: z
+      .discriminatedUnion('kind', [
+        z
+          .object({
+            kind: z.literal('helper'),
+            operationId: text,
+            helper: sourceLocationSchema,
+          })
+          .strict(),
+        z
+          .object({
+            kind: z.literal('branches'),
+            requests: z
+              .array(
+                z
+                  .object({
+                    operationId: text,
+                    transport: z.enum(['manual', 'generated']),
+                    location: sourceLocationSchema,
+                  })
+                  .strict(),
+              )
+              .min(2),
+          })
+          .strict(),
+      ])
+      .optional(),
     via: z.array(sourceLocationSchema),
     reason: text,
   })
@@ -590,6 +618,16 @@ export const snapshotSchema = z
   .object({
     schemaVersion: z.literal(schemaVersion),
     provenance: provenanceSchema,
+    applicationScan: z
+      .object({
+        packages: z
+          .array(z.string().regex(/^[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)+$/))
+          .min(1),
+        exclusions: z.array(text),
+        line: z.number().int().positive(),
+      })
+      .strict()
+      .optional(),
     modules: z.array(moduleAssessmentSchema).min(1),
     operations: z.array(operationSchema),
     generatedMethods: z.array(generatedMethodSchema),
@@ -628,6 +666,17 @@ export const snapshotSchema = z
     const methods = index(snapshot.generatedMethods, 'generated method')
     const callers = index(snapshot.callers, 'caller')
     const inputs = index(snapshot.provenance.inputs, 'input')
+    if (snapshot.applicationScan) {
+      const config = inputs.get('gradle/openapi.gradle')
+      if (
+        config?.kind !== 'configuration' ||
+        config.path !== 'gradle/openapi.gradle' ||
+        config.content.state !== 'available' ||
+        config.revision.state !== 'known' ||
+        config.revision.commit !== snapshot.provenance.artemisCommit
+      )
+        fail('Application scan requires the pinned Gradle configuration')
+    }
     const exceptions = index(snapshot.exceptions, 'exception')
     index(snapshot.diagnostics, 'diagnostic')
     const nextSteps = index(snapshot.nextSteps ?? [], 'next step')
@@ -848,6 +897,38 @@ export const snapshotSchema = z
     }
     for (const caller of snapshot.callers) {
       references(caller.operationIds, operations, 'operation')
+      if (caller.review) {
+        if (caller.mapping === 'resolved')
+          fail('Review evidence requires an unresolved caller')
+        if (caller.review.kind === 'helper') {
+          references([caller.review.operationId], operations, 'operation')
+          if (
+            caller.transport !== 'manual' ||
+            caller.review.helper.inputId !== 'client' ||
+            caller.operationIds.length
+          )
+            fail('Invalid URL helper evidence')
+        } else {
+          const requests = caller.review.requests
+          const targets = new Set(requests.map((r) => r.operationId))
+          if (
+            caller.transport !== 'unresolved' ||
+            caller.mapping !== 'ambiguous' ||
+            targets.size !== caller.operationIds.length ||
+            requests.some(
+              (r) =>
+                !caller.operationIds.includes(r.operationId) ||
+                !caller.via.some(
+                  (v) =>
+                    v.inputId === r.location.inputId &&
+                    v.path === r.location.path &&
+                    v.line === r.location.line,
+                ),
+            )
+          )
+            fail('Branch evidence disagrees with source trace')
+        }
+      }
       if (caller.generatedMethodId) {
         references([caller.generatedMethodId], methods, 'generated method')
         const method = methods.get(caller.generatedMethodId)

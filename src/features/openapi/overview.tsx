@@ -66,7 +66,7 @@ export function SnapshotSummary({
       <div>
         <h2 className="sr-only">Inventory and analysis coverage</h2>
       </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 divide-x rounded-lg border bg-card lg:grid-cols-4">
         {(
           [
             ['Unique operations', measurements.uniqueOperations, undefined],
@@ -92,22 +92,23 @@ export function SnapshotSummary({
             search={(previous) => ({
               ...previous,
               view: caller ? 'callers' : 'endpoints',
+              usage: undefined,
               caller,
               operation: undefined,
             })}
             key={title}
-            className="group rounded-lg border bg-card px-4 py-3 shadow-sm transition-colors hover:border-primary/40 focus-visible:outline-2"
+            className="group flex flex-wrap items-center justify-between gap-1 px-3 py-2 hover:bg-muted focus-visible:outline-2"
           >
-            <h3 className="text-sm text-muted-foreground group-hover:text-foreground">
+            <h3 className="text-xs text-muted-foreground group-hover:text-foreground">
               {title} <span aria-hidden="true">↗</span>
             </h3>
-            <p className="mt-1 text-2xl font-semibold tabular-nums">
+            <p className="text-base font-semibold tabular-nums">
               {value.state === 'measured' ? number(value.value) : value.state}
             </p>
           </Link>
         ))}
       </div>
-      <p className="text-sm text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         {scope.modules.length} module/area assessments ·{' '}
         {scope.generatedMethods.length} generated methods ·{' '}
         {partial
@@ -384,7 +385,14 @@ export function Modules({
   const [sort, setSort] = useState<ModuleSort>('backlog')
   const [descending, setDescending] = useState(true)
   const rows = useMemo(() => moduleRows(snapshot, modules), [snapshot, modules])
-  const sorted = sortModules(rows, sort, descending)
+  const [query, setQuery] = useState('')
+  const sorted = sortModules(
+    rows.filter((r) =>
+      r.module.id.toLowerCase().includes(query.trim().toLowerCase()),
+    ),
+    sort,
+    descending,
+  )
   const headers: [ModuleSort, string][] = [
     ['id', 'Module'],
     ['operations', 'Unique operations'],
@@ -425,8 +433,19 @@ export function Modules({
   return (
     <Section
       title="All module assessments"
-      description="The backlog counts operations with handwritten calls. The subset with generated transport is a starting point for client changes. Select an owner to inspect its evidence."
+      description="Backlog bars show the share of each module’s known endpoints with handwritten callers. Select a module to inspect it or open its work queue."
     >
+      {modules.length > 1 && (
+        <input
+          type="search"
+          aria-label="Filter modules"
+          className="h-10 w-full rounded-md border px-3 text-sm sm:w-80"
+          placeholder="Find a server module"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      )}
+      {sorted.length === 0 && <p>No module matches this search.</p>}
       <div className="relative max-h-[34rem] overflow-auto">
         <table className="w-full min-w-[900px] text-left text-sm">
           <caption className="sr-only">OpenAPI module inventory</caption>
@@ -448,7 +467,7 @@ export function Modules({
           <tbody>
             {sorted.map((row) => (
               <tr key={row.module.id} className="border-t align-top">
-                <td className="p-2">
+                <td className="sticky left-0 bg-card p-2">
                   <Button
                     variant="link"
                     className="h-auto px-0 py-1"
@@ -456,9 +475,23 @@ export function Modules({
                   >
                     {row.module.id}
                   </Button>
-                  <p className="text-xs text-muted-foreground">
-                    {row.module.role}
-                  </p>
+                  {row.backlog !== undefined && row.backlog > 0 && (
+                    <Link
+                      className="block text-xs font-medium text-blue-800 hover:underline"
+                      to="/openapi"
+                      search={(p) => ({
+                        ...p,
+                        module: row.module.id,
+                        operation: undefined,
+                        view: 'next',
+                        q: undefined,
+                        batch: undefined,
+                        action: undefined,
+                      })}
+                    >
+                      Open work →
+                    </Link>
+                  )}
                 </td>
                 <td className="p-2 tabular-nums">
                   {row.backlog === undefined ? (
@@ -466,6 +499,19 @@ export function Modules({
                   ) : (
                     <>
                       <strong>{number(row.backlog)}</strong>
+                      {row.operations !== undefined && row.operations > 0 && (
+                        <div
+                          className="mt-1 h-1.5 w-20 overflow-hidden rounded-full bg-muted"
+                          title="Share of inventoried endpoints with handwritten calls"
+                        >
+                          <div
+                            className="h-full bg-blue-600"
+                            style={{
+                              width: (row.backlog / row.operations) * 100 + '%',
+                            }}
+                          />
+                        </div>
+                      )}
                       {!!row.replaceable && (
                         <p className="text-xs font-medium text-teal-800 dark:text-teal-300">
                           {number(row.replaceable)} with transport

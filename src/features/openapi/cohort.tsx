@@ -70,7 +70,9 @@ export function Cohort({
   return (
     <div className="grid gap-3 border-t px-4 py-4 text-sm sm:px-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="font-semibold">Starting cohort</h3>
+        <h3 className="font-semibold">
+          What happened to the original backlog?
+        </h3>
         <span className="font-mono text-xs text-muted-foreground">
           {start.commit.slice(0, 8)} → {end.commit.slice(0, 8)}
         </span>

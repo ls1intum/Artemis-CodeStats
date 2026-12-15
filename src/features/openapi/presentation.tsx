@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { Link } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -232,17 +233,19 @@ export function CallerList({
   callers,
   provenance,
   title = 'Callers',
+  showReview = false,
 }: {
   callers: Caller[]
   provenance: Provenance
   title?: string
+  showReview?: boolean
 }) {
   return (
     <PagedList
       title={title}
       items={callers}
       text={(caller) =>
-        `${caller.symbol} ${caller.area} ${caller.kind} ${caller.transport} ${caller.traffic} ${caller.mapping} ${caller.reason} ${caller.operationIds.join(' ')}`
+        `${caller.symbol} ${caller.area} ${caller.kind} ${caller.transport} ${caller.traffic} ${caller.mapping} ${caller.location.path} ${caller.review?.kind === 'helper' ? caller.review.operationId : ''} ${caller.reason} ${caller.operationIds.join(' ')}`
       }
       empty="No detected callers; this does not establish server-only status or migration."
     >
@@ -259,7 +262,69 @@ export function CallerList({
             {caller.generatedMethodId &&
               ` · Generated method: ${caller.generatedMethodId}`}
           </p>
-          <p className="text-sm">{caller.reason}</p>
+          {showReview && caller.review ? (
+            <div className="grid gap-2 rounded-lg bg-slate-50 p-3 text-sm">
+              {caller.review.kind === 'helper' ? (
+                <>
+                  <strong>Possible route from a private URL builder</strong>
+                  <Link
+                    to="/openapi"
+                    search={(p) => ({
+                      ...p,
+                      view: 'endpoints',
+                      module: undefined,
+                      operation:
+                        caller.review?.kind === 'helper'
+                          ? caller.review.operationId
+                          : undefined,
+                      usage: undefined,
+                    })}
+                    className="text-blue-800 underline"
+                  >
+                    {caller.review.operationId}
+                  </Link>
+                  <Source
+                    location={caller.review.helper}
+                    provenance={provenance}
+                  />
+                </>
+              ) : (
+                <>
+                  <strong>Requests inside this call</strong>
+                  {caller.review.requests.map((r, i) => (
+                    <div className="grid gap-1" key={i}>
+                      <Link
+                        to="/openapi"
+                        search={(p) => ({
+                          ...p,
+                          view: 'endpoints',
+                          module: undefined,
+                          operation: r.operationId,
+                          usage: undefined,
+                        })}
+                        className="text-blue-800 underline"
+                      >
+                        {r.operationId}
+                      </Link>
+                      <span>
+                        {r.transport === 'manual' ? 'Handwritten' : 'Generated'}{' '}
+                        ·{' '}
+                        <Source location={r.location} provenance={provenance} />
+                      </span>
+                    </div>
+                  ))}
+                </>
+              )}
+              <p className="text-xs text-muted-foreground">
+                These leads do not change the reported totals. Check which path
+                executes.
+              </p>
+            </div>
+          ) : (
+            <p className="text-sm">
+              {caller.reason.replace(/^(Resolved source chain: )+/, '')}
+            </p>
+          )}
           <Source provenance={provenance} location={caller.location} />
           {caller.via.length > 0 && (
             <div>
@@ -281,6 +346,7 @@ export function StepList({
   steps: NextStep[]
   provenance: Provenance
   title?: string
+  showReview?: boolean
 }) {
   return (
     <PagedList

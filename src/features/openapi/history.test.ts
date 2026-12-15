@@ -7,6 +7,7 @@ import {
   historyBuilder,
   seriesFor,
   windowStats,
+  weeklyMovement,
 } from './history'
 import type { Manifest } from './model'
 
@@ -213,4 +214,28 @@ test('source lines deduplicate consumers and are unavailable when the site popul
     snapshot.measurements.manualCallSites.value = 2
   add(3, snapshot)
   assert.equal(series(3)[2].lines, 1)
+})
+
+test('weekly activity counts each transition once and omits weeks with no observations', () => {
+  const { add, series } = history()
+  const snapshot = openApiFixture()
+  add(1, snapshot)
+  const [a, b] = snapshot.operations
+  const mixed = a.adoption
+  a.adoption = b.adoption
+  add(2, snapshot)
+  a.adoption = mixed
+  add(24, snapshot)
+  const points = series(24)
+  const rows = weeklyMovement(points)
+  assert.deepEqual(
+    rows.map((w) => [w.net, w.generated, w.entered]),
+    [
+      [-1, 1, 0],
+      [1, 0, 1],
+    ],
+  )
+  assert.equal(rows[1].start.commit, points[1].commit)
+  points[1].movement = null
+  assert.deepEqual(weeklyMovement(points), [])
 })

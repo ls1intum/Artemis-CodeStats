@@ -47,6 +47,7 @@ import {
   reconcileSpecification,
   type Specification,
 } from './spec'
+import { applicationScan } from './application-scan'
 import { analyzeGenerated, reconcileGenerated } from './generated'
 import {
   adoptionAnalysisComplete,
@@ -1079,6 +1080,7 @@ export async function generateReport(
       'spec.ts',
       'generated.ts',
       'adoption.ts',
+      'application-scan.ts',
       'evidence.ts',
       'artifacts.ts',
     ].map((file) => path.join(directory, file))
@@ -1364,7 +1366,13 @@ export async function generateReport(
           )
         : undefined,
     })
-    const bytes = JSON.stringify(snapshot) + '\n'
+    if (metadataPaths.includes('gradle/openapi.gradle')) {
+      const scan = applicationScan(
+        await readFile(path.join(tree, 'gradle/openapi.gradle'), 'utf8'),
+      )
+      if (scan) snapshot.applicationScan = scan
+    }
+    const bytes = JSON.stringify(snapshotSchema.parse(snapshot)) + '\n'
     const history = existsSync(indexPath)
       ? (await readManifest(options.output)).snapshots.filter(
           (entry) => entry.artemisCommit !== commit,

@@ -272,3 +272,50 @@ export function compareCohort(points: Point[]) {
     })),
   }
 }
+
+// Group consecutive observations by the UTC week in which the change was detected.
+// A skipped week contains no evidence. Never manufacture a zero for it.
+export function weeklyMovement(points: Point[]) {
+  const groups = new Map<
+    number,
+    {
+      start: Point
+      end: Point
+      entered: number
+      generated: number
+      other: number
+    }
+  >()
+  for (const [i, p] of points.entries()) {
+    if (!i) continue
+    if (
+      !p.movement ||
+      p.operations === null ||
+      points[i - 1].operations === null
+    )
+      return []
+    const day = new Date(p.time)
+    const monday = Date.UTC(
+      day.getUTCFullYear(),
+      day.getUTCMonth(),
+      day.getUTCDate() - ((day.getUTCDay() + 6) % 7),
+    )
+    const week = groups.get(monday) ?? {
+      start: points[i - 1],
+      end: p,
+      entered: 0,
+      generated: 0,
+      other: 0,
+    }
+    week.end = p
+    week.entered += p.movement.entered
+    week.generated += p.movement.generatedAfter
+    week.other += p.movement.left - p.movement.generatedAfter
+    groups.set(monday, week)
+  }
+  return [...groups].map(([time, w]) => ({
+    time,
+    ...w,
+    net: w.entered - w.generated - w.other,
+  }))
+}

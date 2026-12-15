@@ -1,0 +1,114 @@
+/* A single surface for interactive data. Keep evidence cards quiet and compact. */
+.api-dashboard {
+  --foreground: #15253d;
+  --muted-foreground: #52637a;
+  --muted: #f1f5f9;
+  --primary: #1d4ed8;
+  --border: #dce4ef;
+  --input: #cbd5e1;
+  --chart-2: #08786f;
+  --color-status-locked: #2357d8;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+.api-dashboard :is(button, a, select, input, summary):focus-visible {
+  outline: 2px solid #1855cf;
+  outline-offset: 2px;
+}
+.api-dashboard :is(select, input:not([type='checkbox'])) {
+  min-width: 0;
+  max-width: 100%;
+}
+.api-dashboard select {
+  cursor: pointer;
+}
+.api-dashboard [data-slot='tabs'] {
+  gap: 1rem;
+}
+.api-dashboard [data-slot='tabs-trigger'] {
+  color: var(--muted-foreground);
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+}
+.api-dashboard [data-slot='tabs-trigger'][data-state='active'] {
+  color: #1943a5;
+  border-color: #2458d4;
+  background: none;
+  box-shadow: none;
+}
+.api-dashboard [data-slot='tabs-trigger']:hover {
+  background: #e8effb;
+}
+.api-dashboard [data-slot='tabs-content'] {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.api-dashboard [data-slot='tabs-content'][hidden] {
+  display: none;
+}
+.api-dashboard [data-slot='card'] {
+  gap: 1rem;
+  padding-block: 1.25rem;
+  box-shadow: 0 1px 3px #162c5008;
+}
+.api-dashboard [data-slot='card-title'] {
+  line-height: 1.4;
+}
+.api-dashboard [data-slot='card-description'] {
+  max-width: 96ch;
+  line-height: 1.55;
+}
+.api-dashboard :is([data-slot='card-content'], [data-slot='card-header']) {
+  min-width: 0;
+}
+.api-dashboard [data-slot='card-content'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.api-dashboard
+  :is(
+    [data-slot='card-content'],
+    [data-slot='card-header'],
+    [data-slot='tabs-content']
+  )
+  > * {
+  min-width: 0;
+}
+.api-dashboard tbody tr:hover {
+  background: #f5f8fc;
+}
+.api-dashboard table {
+  font-variant-numeric: tabular-nums;
+}
+.api-dashboard :is(a, button, summary) {
+  text-underline-offset: 3px;
+}
+.api-dashboard [data-slot='badge'] {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+}
+.api-dashboard [data-chart] .recharts-cartesian-axis-tick text {
+  fill: var(--muted-foreground);
+}
+@media (max-width: 640px) {
+  .api-dashboard [data-slot='card-content'],
+  .api-dashboard [data-slot='card-header'] {
+    padding-inline: 1rem;
+  }
+  .api-dashboard [data-slot='tabs-trigger'] {
+    padding: 0.5rem;
+    font-size: 0.81rem;
+  }
+  .api-dashboard [data-slot='tabs-list'] {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+    gap: 0;
+  }
+  .api-dashboard [data-slot='tabs-trigger'] {
+    white-space: normal;
+    line-height: 1.1;
+    min-height: 44px;
+  }
+}

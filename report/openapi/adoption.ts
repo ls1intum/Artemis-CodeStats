@@ -441,6 +441,7 @@ export function analyzeAdoption(
     | ts.ArrowFunction
     | ts.FunctionExpression
   type Frame = {
+    helpers?: SourceLocation[]
     owner?: ts.ClassLikeDeclaration
     values?: Map<ts.Symbol, string | undefined>
   }
@@ -706,6 +707,54 @@ export function analyzeAdoption(
         }
       }
     }
+    // A second pass may suggest a route for a private URL builder. It cannot
+    // change the measured transport or the comparable historical series.
+    if (
+      frame.helpers &&
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.expression.kind === ts.SyntaxKind.ThisKeyword &&
+      frame.owner
+    ) {
+      const target = callTarget(node, frame)
+      const fn = target?.callable
+      if (
+        !fn ||
+        !ts.isMethodDeclaration(fn) ||
+        !fn.body ||
+        fn.parent !== frame.owner ||
+        !fn.modifiers?.some((m) => m.kind === ts.SyntaxKind.PrivateKeyword) ||
+        fn.modifiers.some(
+          (m) =>
+            m.kind === ts.SyntaxKind.AsyncKeyword ||
+            m.kind === ts.SyntaxKind.StaticKeyword,
+        ) ||
+        fn.body.statements.length !== 1 ||
+        seen.has(fn) ||
+        frame.helpers.length ||
+        fn.parameters.length !== node.arguments.length ||
+        fn.asteriskToken
+      )
+        return undefined
+      const stmt = fn.body.statements[0]
+      if (!ts.isReturnStatement(stmt) || !stmt.expression) return undefined
+      seen.add(fn)
+      frame.helpers.push(sourceLocation(fn))
+      const values = new Map<ts.Symbol, string | undefined>()
+      for (const [i, param] of fn.parameters.entries()) {
+        const sym = checker.getSymbolAtLocation(param.name)
+        if (
+          !sym ||
+          !ts.isIdentifier(param.name) ||
+          param.dotDotDotToken ||
+          param.initializer ||
+          ts.isSpreadElement(node.arguments[i])
+        )
+          return undefined
+        values.set(sym, render(node.arguments[i], new Set(seen), frame))
+      }
+      return render(stmt.expression, seen, { owner: frame.owner, values })
+    }
     if (ts.isTemplateExpression(node)) {
       let value = node.head.text
       for (const span of node.templateSpans) {
@@ -771,7 +820,7 @@ export function analyzeAdoption(
   }
   type Finding = Pick<
     Caller,
-    'transport' | 'traffic' | 'operationIds' | 'mapping' | 'reason'
+    'transport' | 'traffic' | 'operationIds' | 'mapping' | 'reason' | 'review'
   > & { generatedMethodId?: string; via?: SourceLocation[] }
   const graph = new Map<Callable, Callable[]>()
   const callbackEdges = new Map<Callable, Set<Callable>>()
@@ -1115,11 +1164,30 @@ export function analyzeAdoption(
         )?.toUpperCase()
         const urlNode = args[access.name.text === 'request' ? 1 : 0]
         const url = urlNode && render(urlNode, new Set(), frame)
+        let review: Caller['review']
+        if (url === undefined && method && urlNode) {
+          const helpers: SourceLocation[] = []
+          const hint = render(urlNode, new Set(), { ...frame, helpers })
+          if (
+            hint &&
+            helpers.length === 1 &&
+            trafficOf(hint) === 'artemis-rest'
+          ) {
+            const ids = join(method, hint)
+            if (ids.length === 1)
+              review = {
+                kind: 'helper',
+                operationId: ids[0],
+                helper: helpers[0],
+              }
+          }
+        }
         const traffic = trafficOf(url)
         const operationIds =
           traffic === 'artemis-rest' && method ? join(method, url!) : []
         add({
           transport: 'manual',
+          ...(review && { review }),
           traffic,
           operationIds,
           mapping:
@@ -1278,6 +1346,24 @@ export function analyzeAdoption(
               via: nested.length
                 ? nested.flatMap((finding) => finding.via ?? [])
                 : [sourceLocation(target.callable)],
+              ...(nested.length > 1 &&
+                nested.every(
+                  (f) =>
+                    f.mapping === 'resolved' &&
+                    f.traffic === 'artemis-rest' &&
+                    f.transport !== 'unresolved' &&
+                    f.operationIds.length === 1 &&
+                    f.via?.length,
+                ) && {
+                  review: {
+                    kind: 'branches' as const,
+                    requests: nested.map((f) => ({
+                      operationId: f.operationIds[0],
+                      transport: f.transport as 'generated' | 'manual',
+                      location: f.via!.at(-1)!,
+                    })),
+                  },
+                }),
               reason: `Transport chain reaches ${nested.length} terminal calls; reconcile multiple branches or unsupported dispatch before assigning one call site to transport.`,
             })
         }

@@ -14,7 +14,9 @@ export function RootLayout() {
   const currentPath = useRouterState().location.pathname
   const archived = ['/ui', '/decoratorless', '/dto-usage'].includes(currentPath)
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div
+      className={`min-h-screen text-foreground ${archived ? 'bg-background' : 'bg-slate-50'}`}
+    >
       <a
         href="#main-content"
         onClick={(event) => {
@@ -27,9 +29,9 @@ export function RootLayout() {
         Skip to content
       </a>
       <header className="border-b bg-card px-4 sm:px-8">
-        <div className="mx-auto max-w-[1440px] flex flex-wrap items-center justify-between gap-4 py-4">
+        <div className="mx-auto max-w-[1360px] flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
           <Link to="/openapi" className="flex items-center gap-3">
-            <span className="rounded-lg bg-primary p-2 text-primary-foreground">
+            <span className="rounded-lg bg-blue-800 p-2 text-white">
               <Activity size={22} />
             </span>
             <span>
@@ -37,18 +39,18 @@ export function RootLayout() {
                 Artemis CodeStats
               </span>
               <span className="block text-xs text-muted-foreground">
-                Artemis migration reports
+                Code migration reports
               </span>
             </span>
           </Link>
           <nav
             aria-label="Main navigation"
-            className="flex flex-wrap gap-1 text-sm"
+            className="flex flex-wrap gap-1 text-sm max-sm:-ml-2"
           >
             <Link
               to="/openapi"
               aria-current={currentPath === '/openapi' ? 'page' : undefined}
-              className={`rounded-md px-3 py-2 font-medium ${currentPath === '/openapi' ? 'bg-accent text-accent-foreground' : 'text-muted-foreground'}`}
+              className={`rounded-md px-3 py-2 font-medium ${currentPath === '/openapi' ? 'bg-blue-50 text-blue-900' : 'text-muted-foreground'}`}
             >
               OpenAPI migration
             </Link>
@@ -58,7 +60,7 @@ export function RootLayout() {
                   variant="ghost"
                   className={
                     archived
-                      ? 'bg-accent text-accent-foreground'
+                      ? 'bg-blue-50 text-blue-900'
                       : 'text-muted-foreground'
                   }
                 >
