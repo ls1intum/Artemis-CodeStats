@@ -36,13 +36,22 @@ export function CollectionStatusBanner() {
       className="mx-auto max-w-[1440px] m-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"
     >
       <strong>Some reports could not update.</strong>{' '}
-      {failures
-        .map(
-          (key) =>
-            `${key === 'ui' ? 'UI modernization' : 'OpenAPI migration'} retains its last valid report (${status.dashboards[key].publishedCommit?.slice(0, 8) ?? 'no report available'})`,
+      {(['ui', 'openapi'] as const).map((key) => {
+        const { state, publishedCommit } = status.dashboards[key]
+        const name = key === 'ui' ? 'UI modernization' : 'OpenAPI migration'
+        const revision = publishedCommit?.slice(0, 8)
+        return (
+          <span key={key}>
+            {name}{' '}
+            {revision
+              ? state === 'failed'
+                ? `retains its last valid report (${revision})`
+                : `updated successfully (${revision})`
+              : 'has no published data'}
+            .{' '}
+          </span>
         )
-        .join('; ')}
-      . The other dashboard can still update.{' '}
+      })}
       <a className="underline" href={status.runUrl}>
         Check the collection log
       </a>

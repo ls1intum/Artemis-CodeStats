@@ -20,6 +20,11 @@ Bootstrap classes, PrimeNG and ng-bootstrap usages remain with the TUM AET UI co
 replaces them, and who moved the migration: a contributor leaderboard credits every
 integrated commit to its GitHub author.
 
+Once all tracked units are legacy-free, Next steps shows the remaining stylesheet
+checks separately. Literal colors count toward style hits even without a Bootstrap
+dependency. The client lock parser follows the named settings import in the committed
+ESLint configuration without evaluating the configuration.
+
 The signals/decoratorless and DTO dashboards are archived under **Archived migrations**.
 Their data is preserved; their collection has stopped.
 
@@ -32,6 +37,11 @@ separately. Module filters follow server ownership and retain callers from other
 Direct calls and supported wrapper, inheritance and adapter chains are assessed, with source
 links, scoped next steps and readiness prerequisites. Module, view, operation and snapshot
 selections can be shared in the URL.
+
+The burndown tracks operations with handwritten callers and reconciles additions
+and exits across comparable snapshots. Filter by owner, change the metric or time
+window, and drill into the work queue to find operations with generated transport
+or missing contracts. UI modernization and generated HTTP adoption progress independently.
 
 Retained snapshots are stored in `public/openapi/`; the manifest identifies their Artemis
 revisions and analyzer versions. See the [OpenAPI methodology](docs/openapi-dashboard.md) for

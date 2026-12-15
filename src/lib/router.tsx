@@ -37,6 +37,22 @@ const openApiSearchSchema = z.object({
   module: openApiSearchValue,
   operation: openApiSearchValue,
   snapshot: openApiSearchValue,
+  caller: openApiSearchValue,
+  metric: z
+    .enum([
+      'operations',
+      'manual',
+      'generated',
+      'unresolved',
+      'contracts',
+      'transport',
+    ])
+    .optional()
+    .catch(undefined),
+  days: z
+    .union([z.literal(7), z.literal(28)])
+    .optional()
+    .catch(undefined),
 })
 
 const rootRoute = createRootRoute({
@@ -84,7 +100,7 @@ const openApiRoute = createRoute({
       deps,
       abortController.signal,
     ),
-  staleTime: Infinity,
+  staleTime: 5 * 60_000,
   pendingComponent: OpenApiPending,
   errorComponent: OpenApiError,
   component: lazyRouteComponent(

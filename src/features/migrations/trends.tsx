@@ -26,7 +26,7 @@ import { day, dayTime, hits, number } from './format'
 const measures = [
   {
     key: 'hits',
-    title: 'Bootstrap hits',
+    title: 'Class and style hits',
     read: (t: Totals) => hits(t),
     color: 'var(--color-remaining)',
   },

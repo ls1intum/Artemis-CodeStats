@@ -164,7 +164,12 @@ const stringText = (node: ts.Node) =>
 const propertyName = (name: ts.PropertyName) =>
   ts.isIdentifier(name) || ts.isStringLiteral(name) ? name.text : undefined
 
-export function parseLockGlobs(eslintConfig: string): string[] {
+const settingsPath = 'config/eslint/client-lint-settings.mjs'
+
+export function parseLockGlobs(
+  eslintConfig: string,
+  settings?: string,
+): string[] {
   const file = ts.createSourceFile(
     'eslint.config.mjs',
     eslintConfig,
@@ -173,20 +178,51 @@ export function parseLockGlobs(eslintConfig: string): string[] {
   )
   // Read only the static subset used by Artemis's shared lock lists. Importing the config
   // would execute it and require every historical commit's ESLint plugins to be installed.
-  const constants = new Map<string, ts.Expression>()
-  for (const statement of file.statements)
+  function declarations(source: ts.SourceFile, exportedOnly = false) {
+    const values = new Map<string, ts.Expression>()
+    for (const statement of source.statements)
+      if (
+        ts.isVariableStatement(statement) &&
+        statement.declarationList.flags & ts.NodeFlags.Const &&
+        (!exportedOnly ||
+          statement.modifiers?.some(
+            (m) => m.kind === ts.SyntaxKind.ExportKeyword,
+          ))
+      )
+        for (const declaration of statement.declarationList.declarations)
+          if (ts.isIdentifier(declaration.name) && declaration.initializer)
+            values.set(declaration.name.text, declaration.initializer)
+    return values
+  }
+  const constants = declarations(file)
+  const shared = ts.createSourceFile(
+    settingsPath,
+    settings ?? '',
+    ts.ScriptTarget.Latest,
+    true,
+  )
+  const privateConstants = declarations(shared)
+  const exported = declarations(shared, true)
+  for (const statement of file.statements) {
     if (
-      ts.isVariableStatement(statement) &&
-      statement.declarationList.flags & ts.NodeFlags.Const
+      !ts.isImportDeclaration(statement) ||
+      stringText(statement.moduleSpecifier) !== './' + settingsPath
     )
-      for (const declaration of statement.declarationList.declarations)
-        if (ts.isIdentifier(declaration.name) && declaration.initializer)
-          constants.set(declaration.name.text, declaration.initializer)
+      continue
+    const names = statement.importClause?.namedBindings
+    if (!names || !ts.isNamedImports(names)) continue
+    for (const name of names.elements) {
+      const value = exported.get((name.propertyName ?? name.name).text)
+      if (value) constants.set(name.name.text, value)
+    }
+  }
+  const lookup = (node: ts.Identifier) =>
+    (node.getSourceFile() === shared ? privateConstants : constants).get(
+      node.text,
+    )
   type Value = string | string[]
   const unsupported = (node: ts.Node): never => {
-    throw new Error(
-      `Lock list contains a non-literal entry: ${node.getText(file)}`,
-    )
+    throw new Error(`Lock list contains a non-literal entry: ${node.getText()}`)
   }
   const strings = (value: Value, node: ts.Node): string[] =>
     Array.isArray(value) ? value : unsupported(node)
@@ -204,7 +240,7 @@ export function parseLockGlobs(eslintConfig: string): string[] {
     if (ts.isIdentifier(node)) {
       const value = bindings.get(node.text)
       if (value !== undefined) return value
-      const initializer = constants.get(node.text)
+      const initializer = lookup(node)
       if (initializer) return read(initializer)
     }
     if (ts.isArrayLiteralExpression(node))
@@ -243,10 +279,7 @@ export function parseLockGlobs(eslintConfig: string): string[] {
         return evaluate(fn.body, scope, seen)
       }
       if (ts.isIdentifier(node.expression))
-        return invoke(
-          constants.get(node.expression.text),
-          node.arguments.map(read),
-        )
+        return invoke(lookup(node.expression), node.arguments.map(read))
       if (
         ts.isPropertyAccessExpression(node.expression) &&
         node.expression.name.text === 'map' &&
@@ -351,6 +384,7 @@ export function analyzedPaths(
       : [legacyKitDir]),
     'src/main/webapp/tailwind.css',
     'eslint.config.mjs',
+    settingsPath,
     // Rules can import shared matchers. Archive their directories, not only the entry file,
     // so both full-tree analysis and pre-squash credit analysis can load those imports.
     ...new Set(rulePaths.map((path) => dirname(path))),
@@ -861,6 +895,9 @@ export async function analyzeTree(
       ? []
       : parseLockGlobs(
           readFileSync(join(root, 'eslint.config.mjs'), 'utf8'),
+          existsSync(join(root, settingsPath))
+            ? readFileSync(join(root, settingsPath), 'utf8')
+            : undefined,
         ).filter((glob) => glob.startsWith(`${appRoot}/`))
   const sources = parseTailwindSources(
     readFileSync(join(root, 'src/main/webapp/tailwind.css'), 'utf8'),

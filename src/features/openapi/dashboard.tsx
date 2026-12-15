@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import {
   Link,
   useLoaderData,
@@ -8,6 +8,11 @@ import {
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { day, dayTime } from '../migrations/format'
+import { Burndown } from './burndown'
+import { Backlog } from './backlog'
+import { chronological } from './history'
+import { callSiteBucket } from './model'
 import { scopeReport } from './scope'
 import { CallerList, Section } from './presentation'
 import {
@@ -36,10 +41,15 @@ const labels = {
   next: 'Next steps',
   evidence: 'Evidence',
 }
-const selectClass = 'h-9 rounded-md border bg-background px-3 text-sm'
+const selectClass =
+  'h-9 max-w-full min-w-0 rounded-md border bg-background px-3 text-sm'
 
 export function OpenApiDashboard() {
   const { manifest, snapshot } = useLoaderData({ from: '/openapi' })
+  const entries = useMemo(() => chronological(manifest).reverse(), [manifest])
+  const latest = entries[0]
+  const historical = snapshot.provenance.artemisCommit !== latest.artemisCommit
+  const stale = Date.now() - Date.parse(latest.analyzedAt) > 3 * 86_400_000
   const search = useSearch({ from: '/openapi' })
   const navigate = useNavigate({ from: '/openapi' })
   const update = (patch: Partial<typeof search>) =>
@@ -54,6 +64,19 @@ export function OpenApiDashboard() {
   )
   const view = search.view ?? (search.operation ? 'endpoints' : 'overview')
   const invalid = [
+    search.caller &&
+    ![
+      'production',
+      'manual',
+      'generated',
+      'unresolved',
+      'unbound',
+      'multiple',
+      'wrapper-implementation',
+      'all',
+    ].includes(search.caller)
+      ? 'Unknown caller filter.'
+      : '',
     search.module && !module ? `Unknown module: ${search.module}.` : '',
     !views.some((candidate) => candidate === view)
       ? `Unknown view: ${view}.`
@@ -66,28 +89,27 @@ export function OpenApiDashboard() {
     <main
       id="main-content"
       tabIndex={-1}
-      className="mx-auto grid max-w-[1440px] grid-cols-[minmax(0,1fr)] gap-6 px-4 py-6 [overflow-wrap:anywhere] sm:px-8"
+      className="mx-auto grid max-w-[1440px] grid-cols-[minmax(0,1fr)] gap-4 px-4 py-5 [overflow-wrap:anywhere] sm:px-8"
     >
       <div className="grid gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            OpenAPI migration
-          </h1>
-          <p className="mt-1 max-w-4xl text-sm text-muted-foreground">
-            Assess specification coverage, generated transport, production
-            adoption, and enforcement independently across all discovered
-            Artemis modules. Static usage is evidence for remaining work;
-            runtime migration requires matching verification.
-          </p>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">
+              OpenAPI migration
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Track the move from handwritten HTTP to generated Artemis clients.
+            </p>
+          </div>
           <a
-            className="mt-2 inline-block text-sm underline"
+            className="text-xs underline underline-offset-4"
             href="https://github.com/ls1intum/Artemis-CodeStats/blob/main/docs/openapi-dashboard.md"
           >
             Measurement definitions and collection methodology
           </a>
         </div>
-        <div className="flex flex-wrap items-end gap-4">
-          <label className="grid gap-1.5 text-sm">
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex min-w-0 items-center gap-2 text-sm">
             Snapshot
             <select
               aria-label="OpenAPI snapshot"
@@ -97,18 +119,16 @@ export function OpenApiDashboard() {
                 update({ snapshot: event.target.value, operation: undefined })
               }
             >
-              {[...manifest.snapshots]
-                .sort(
-                  (a, b) => Date.parse(b.analyzedAt) - Date.parse(a.analyzedAt),
-                )
-                .map((entry) => (
-                  <option key={entry.artemisCommit} value={entry.artemisCommit}>
-                    {entry.artemisCommit.slice(0, 8)} · {entry.analyzedAt}
-                  </option>
-                ))}
+              {entries.map((entry, i) => (
+                <option key={entry.artemisCommit} value={entry.artemisCommit}>
+                  {i === 0 ? 'Latest · ' : ''}
+                  {dayTime(entry.analyzedAt)} ·{' '}
+                  {entry.artemisCommit.slice(0, 8)}
+                </option>
+              ))}
             </select>
           </label>
-          <label className="grid gap-1.5 text-sm">
+          <label className="flex min-w-0 items-center gap-2 text-sm">
             Module
             <select
               aria-label="OpenAPI module"
@@ -146,6 +166,35 @@ export function OpenApiDashboard() {
           </p>
         </div>
       </div>
+      {historical && (
+        <div className="rounded-lg border bg-muted px-4 py-3 text-sm">
+          Viewing historical evidence from{' '}
+          {day(snapshot.provenance.analyzedAt, true)}.{' '}
+          <button
+            className="cursor-pointer underline"
+            onClick={() =>
+              update({ snapshot: undefined, operation: undefined })
+            }
+          >
+            Return to latest snapshot
+          </button>
+        </div>
+      )}
+      {stale && (
+        <div
+          role="alert"
+          className="rounded-lg border border-amber-500/50 bg-amber-500/10 px-4 py-3 text-sm"
+        >
+          The newest OpenAPI source revision is from{' '}
+          {day(latest.analyzedAt, true)}, over three days ago.{' '}
+          <a
+            className="underline"
+            href="https://github.com/ls1intum/Artemis-CodeStats/actions/workflows/daily-report.yml"
+          >
+            Check collection runs
+          </a>
+        </div>
+      )}
       {invalid.length > 0 ? (
         <Alert variant="destructive">
           <AlertTitle>Invalid OpenAPI filter</AlertTitle>
@@ -158,6 +207,7 @@ export function OpenApiDashboard() {
                 update({
                   module: undefined,
                   view: undefined,
+                  caller: undefined,
                   operation: undefined,
                 })
               }
@@ -211,7 +261,30 @@ export function OpenApiDashboard() {
                 </TabsTrigger>
               ))}
             </TabsList>
-            <TabsContent value="overview" className="grid gap-6">
+            <TabsContent
+              value="overview"
+              className="grid grid-cols-[minmax(0,1fr)] gap-5"
+            >
+              {module?.inventory.state !== 'no-rest' && (
+                <>
+                  <Burndown
+                    manifest={manifest}
+                    repositoryUrl={snapshot.provenance.repositoryUrl}
+                    commit={snapshot.provenance.artemisCommit}
+                    moduleId={module?.id}
+                    select={(snapshot) =>
+                      update({ snapshot, operation: undefined })
+                    }
+                  />
+                  <Backlog
+                    key={module?.id ?? 'all'}
+                    scope={scope}
+                    onSelect={(operation) =>
+                      update({ view: 'endpoints', operation })
+                    }
+                  />
+                </>
+              )}
               {module && <ModuleDetail module={module} snapshot={snapshot} />}
               <Overview snapshot={snapshot} scope={scope} module={module} />
               <Modules
@@ -289,7 +362,24 @@ function Callers({
   scope: ReturnType<typeof scopeReport>
   snapshot: Parameters<typeof scopeReport>[0]
 }) {
-  const [kind, setKind] = useState('production')
+  const { caller = 'production' } = useSearch({ from: '/openapi' })
+  const navigate = useNavigate({ from: '/openapi' })
+  const unresolved = scope.callers.filter(
+    (c) => callSiteBucket(c) === 'unresolved',
+  )
+  const unbound = unresolved.filter((c) => !c.operationIds.length)
+  const ambiguous = unresolved.filter((c) => c.operationIds.length > 1)
+  const filtered =
+    caller === 'unbound'
+      ? unbound
+      : caller === 'multiple'
+        ? ambiguous
+        : scope.callers.filter(
+            (c) =>
+              caller === 'all' ||
+              c.kind === caller ||
+              callSiteBucket(c) === caller,
+          )
   return (
     <div className="grid gap-6">
       <Section
@@ -301,21 +391,45 @@ function Callers({
           <select
             aria-label="Caller records"
             className={selectClass}
-            value={kind}
-            onChange={(event) => setKind(event.target.value)}
+            value={caller}
+            onChange={(event) => {
+              const value = event.target.value
+              void navigate({
+                search: (previous) => ({
+                  ...previous,
+                  caller: value === 'production' ? undefined : value,
+                }),
+              })
+            }}
           >
             <option value="production">Production</option>
+            <option value="manual">Handwritten REST</option>
+            <option value="generated">Generated REST</option>
+            <option value="unresolved">Unresolved production</option>
+            <option value="unbound">
+              No candidate operation ({unbound.length})
+            </option>
+            <option value="multiple">
+              Multiple candidates ({ambiguous.length})
+            </option>
             <option value="wrapper-implementation">
               Wrapper implementations
             </option>
             <option value="all">All records</option>
           </select>
         </label>
+        {unresolved.length > 0 && (
+          <p className="text-sm text-muted-foreground">
+            Of {unresolved.length.toLocaleString('en-US')} unresolved sites in
+            this scope, {unbound.length} have no candidate operation,{' '}
+            {ambiguous.length} have multiple candidates and{' '}
+            {unresolved.length - unbound.length - ambiguous.length} have a
+            single unconfirmed candidate.
+          </p>
+        )}
         <CallerList
-          key={kind}
-          callers={scope.callers.filter(
-            (caller) => kind === 'all' || caller.kind === kind,
-          )}
+          key={caller}
+          callers={filtered}
           provenance={snapshot.provenance}
         />
       </Section>

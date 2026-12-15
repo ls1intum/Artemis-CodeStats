@@ -987,6 +987,12 @@ test('a failed collection is visible without hiding the last-good dashboard', as
   await loaded(page)
   const warning = page.getByRole('complementary', { name: 'Collection status' })
   await expect(warning).toHaveAttribute('aria-live', 'polite')
+  await expect(warning).toContainText(
+    'UI modernization updated successfully (bbbbbbbb)',
+  )
+  await expect(warning).toContainText(
+    'OpenAPI migration retains its last valid report (aaaaaaaa)',
+  )
   await expect(
     warning.getByText('Some reports could not update.', { exact: true }),
   ).toBeVisible()
@@ -1028,3 +1034,66 @@ for (const broken of ['ui', 'openapi'] as const)
         page.getByRole('heading', { name: /Client UI modernization/ }),
       ).toBeVisible()
   })
+
+test('burndown uses comparable retained evidence, supports narrow screens and opens a historical snapshot', async ({
+  page,
+}) => {
+  const commit = '768cef591eac8cb9945a88234d9645a5c205e6e2'
+  await page.goto('./#/openapi?snapshot=' + commit)
+  await loaded(page)
+  const chart = page.getByRole('region', { name: 'Migration burndown' })
+  await expect(chart).toContainText('258 comparable snapshots')
+  await expect(chart).toContainText('108 of 168 exits')
+  await expect(chart.locator('.recharts-area-curve')).toBeVisible()
+  await chart.getByLabel('Start axis at zero').check()
+  await chart.getByLabel('Burndown metric').selectOption('manual')
+  await expect(chart).toContainText('1,236')
+  await chart.getByRole('button', { name: '7 days' }).click()
+  await expect(page).toHaveURL(/metric=manual/)
+  await expect(page).toHaveURL(/days=7/)
+  await expect(chart).not.toContainText('258 comparable snapshots')
+  await page.setViewportSize({ width: 390, height: 850 })
+  await chart.locator('summary').click()
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true)
+  const previous = chart.getByRole('table').getByRole('button').nth(1)
+  const revision = await previous.innerText()
+  await previous.click()
+  await expect(page).toHaveURL(new RegExp('snapshot=' + revision))
+  await loaded(page)
+  await page.getByRole('button', { name: 'Return to latest snapshot' }).click()
+  await expect(page).not.toHaveURL(/snapshot=/)
+})
+
+test('the work queue links to endpoint evidence and filters production transport independently of wrappers', async ({
+  page,
+}) => {
+  await mockReport(page, openApiFixture(true))
+  await page.goto('./#/openapi')
+  await loaded(page)
+  await expect(page.getByText(/Burndown unavailable/)).toBeVisible()
+  const backlog = section(page, 'Where to start')
+  await expect(backlog).toContainText('Mixed use')
+  await backlog.getByLabel('Find client work').fill('absent')
+  await expect(backlog).toContainText('0 matches')
+  await backlog.getByLabel('Find client work').fill('alpha')
+  await backlog.getByRole('button', { name: /GET \/api\/alpha/ }).click()
+  await expect(section(page, 'GET /api/alpha')).toContainText(
+    'Core.alpha-manual',
+  )
+  await page.getByRole('tab', { name: 'Callers' }).click()
+  await page.getByRole('link', { name: /Manual production call sites/ }).click()
+  await expect(page.getByLabel('Caller records')).toHaveValue('manual')
+  await expect(section(page, 'Caller evidence')).toContainText(
+    'Core.alpha-manual',
+  )
+  await expect(section(page, 'Caller evidence')).not.toContainText(
+    'Core.alpha-generated',
+  )
+  await expect(section(page, 'Caller evidence')).not.toContainText(
+    'BaseHttp.get',
+  )
+})

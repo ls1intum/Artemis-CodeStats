@@ -159,6 +159,32 @@ export function MigrationDashboard() {
           </Link>
         </p>
       )}
+      {snapshot.totals.units > 0 &&
+        snapshot.totals.legacyFree === snapshot.totals.units && (
+          <div className="rounded-lg border border-teal-600/30 bg-teal-500/5 p-4 text-sm">
+            <h2 className="font-semibold">
+              All tracked UI units are legacy-free
+            </h2>
+            <p>
+              These units have no detected Bootstrap, ng-bootstrap or PrimeNG
+              use. The{' '}
+              <Link to="/openapi" className="underline">
+                OpenAPI client migration
+              </Link>{' '}
+              tracks HTTP calls separately.
+            </p>
+            {snapshot.totals.styleHits > 0 && (
+              <p className="mt-1">
+                The style check also counts{' '}
+                {detail.styles
+                  .reduce((n, file) => n + file.colors, 0)
+                  .toLocaleString('en-US')}{' '}
+                literal colors. A color alone does not establish a Bootstrap
+                dependency.
+              </p>
+            )}
+          </div>
+        )}
       <Headline
         series={series}
         snapshot={snapshot}

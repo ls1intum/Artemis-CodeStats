@@ -301,13 +301,13 @@ export function Pages({
             Bootstrap-free but something it imports or a layout is not;{' '}
             <em>Bootstrap</em> when the page's own template or styles still
             carry it.
-            {shell && hits(shell) + shell.closureHits > 0 && (
+            {shell && (
               <>
                 {' '}
                 The global shell (<code>{unitFile(shell)}</code> with navbar,
-                footer and overlays) carries{' '}
-                {number(hits(shell) + shell.closureHits)} hits and renders on
-                every page; it is not counted here.
+                footer and overlays) renders on every page. We count its{' '}
+                {number(hits(shell) + shell.closureHits)} class and style hits
+                separately.
               </>
             )}
           </CardDescription>

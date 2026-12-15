@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
 import {
   Bar,
@@ -61,42 +62,63 @@ export function SnapshotSummary({
     record.prerequisiteIds.some((id) => sharedIds.has(id)),
   )
   return (
-    <Section title="Inventory and analysis coverage">
+    <section className="grid gap-2">
+      <div>
+        <h2 className="sr-only">Inventory and analysis coverage</h2>
+      </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {(
           [
-            ['Unique operations', measurements.uniqueOperations],
+            ['Unique operations', measurements.uniqueOperations, undefined],
             [
               'Generated production call sites',
               measurements.generatedCallSites,
+              'generated',
             ],
-            ['Manual production call sites', measurements.manualCallSites],
+            [
+              'Manual production call sites',
+              measurements.manualCallSites,
+              'manual',
+            ],
             [
               'Unresolved production call sites',
               measurements.unresolvedCallSites,
+              'unresolved',
             ],
           ] as const
-        ).map(([title, value]) => (
-          <div key={title} className="rounded-md border p-3">
-            <h3 className="text-sm text-muted-foreground">{title}</h3>
+        ).map(([title, value, caller]) => (
+          <Link
+            to="/openapi"
+            search={(previous) => ({
+              ...previous,
+              view: caller ? 'callers' : 'endpoints',
+              caller,
+              operation: undefined,
+            })}
+            key={title}
+            className="group rounded-lg border bg-card px-4 py-3 shadow-sm transition-colors hover:border-primary/40 focus-visible:outline-2"
+          >
+            <h3 className="text-sm text-muted-foreground group-hover:text-foreground">
+              {title} <span aria-hidden="true">↗</span>
+            </h3>
             <p className="mt-1 text-2xl font-semibold tabular-nums">
               {value.state === 'measured' ? number(value.value) : value.state}
             </p>
-          </div>
+          </Link>
         ))}
       </div>
       <p className="text-sm text-muted-foreground">
         {scope.modules.length} module/area assessments ·{' '}
         {scope.generatedMethods.length} generated methods ·{' '}
         {partial
-          ? 'Partial static observations; completion is not established.'
-          : 'Static observations; runtime verification is separate.'}{' '}
-        {sharedWarning && 'Shared uncertainty still constrains readiness. '}
+          ? 'Partial static observations. Runtime verification is separate.'
+          : 'Static counts. See evidence for runtime verification.'}{' '}
+        {sharedWarning && 'Unresolved calls limit readiness. '}
         <Button variant="link" className="h-auto p-0" onClick={onEvidence}>
           Analysis details
         </Button>
       </p>
-    </Section>
+    </section>
   )
 }
 
@@ -341,8 +363,8 @@ export function Modules({
   modules: ModuleAssessment[]
   onSelect: (id: string) => void
 }) {
-  const [sort, setSort] = useState<ModuleSort>('id')
-  const [descending, setDescending] = useState(false)
+  const [sort, setSort] = useState<ModuleSort>('backlog')
+  const [descending, setDescending] = useState(true)
   const rows = useMemo(() => moduleRows(snapshot, modules), [snapshot, modules])
   const sorted = sortModules(rows, sort, descending)
   const headers: [ModuleSort, string][] = [
@@ -368,6 +390,9 @@ export function Modules({
         }}
       >
         {title}
+        <span aria-hidden="true" className="text-muted-foreground">
+          {sort === key ? (descending ? '↓' : '↑') : '↕'}
+        </span>
         {key === 'missing' && (
           <span className="sr-only">
             : sort by missing specification operations
@@ -382,14 +407,15 @@ export function Modules({
   return (
     <Section
       title="All module assessments"
-      description="Compare known coverage and detected calls by server owner. Shared and client-only areas remain visible; no overall completion score is inferred."
+      description="The backlog counts operations with handwritten calls. The subset with generated transport is a starting point for client changes. Select an owner to inspect its evidence."
     >
-      <div className="relative overflow-x-auto">
+      <div className="relative max-h-[34rem] overflow-auto">
         <table className="w-full min-w-[900px] text-left text-sm">
           <caption className="sr-only">OpenAPI module inventory</caption>
-          <thead>
+          <thead className="sticky top-0 z-10 bg-card shadow-sm">
             <tr>
               {sortable(...headers[0])}
+              {sortable('backlog', 'Backlog')}
               {sortable(...headers[1])}
               {sortable(...headers[2])}
               <th scope="col" className="p-2">
@@ -415,6 +441,20 @@ export function Modules({
                   <p className="text-xs text-muted-foreground">
                     {row.module.role}
                   </p>
+                </td>
+                <td className="p-2 tabular-nums">
+                  {row.backlog === undefined ? (
+                    '—'
+                  ) : (
+                    <>
+                      <strong>{number(row.backlog)}</strong>
+                      {!!row.replaceable && (
+                        <p className="text-xs font-medium text-teal-800 dark:text-teal-300">
+                          {number(row.replaceable)} with transport
+                        </p>
+                      )}
+                    </>
+                  )}
                 </td>
                 <td className="p-2 tabular-nums">
                   {count(row.module.measurements.uniqueOperations)}
@@ -559,9 +599,13 @@ export function MeasurementDetails({
         description="Operation identities and production call sites are different units. Unavailable evidence is never a zero or success."
       >
         {[
-          ['Unique operations', measurements.uniqueOperations],
+          ['Unique operations', measurements.uniqueOperations, undefined],
           ['Generated production call sites', measurements.generatedCallSites],
-          ['Manual production call sites', measurements.manualCallSites],
+          [
+            'Manual production call sites',
+            measurements.manualCallSites,
+            'manual',
+          ],
           [
             'Unresolved production call sites',
             measurements.unresolvedCallSites,

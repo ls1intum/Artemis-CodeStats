@@ -26,6 +26,54 @@ Remaining work is grouped into expandable evidence records; categories can overl
 estimated task count. Shared limitations appear separately and still constrain module readiness.
 Detailed measurement reasons, percentage eligibility and provenance are available in Evidence.
 
+### Reading the burndown
+
+Start with **Operations with handwritten calls**. A method and path with one or more
+resolved handwritten production callers contributes one operation, even if it also has
+generated callers. Switching the last handwritten caller can therefore move the line.
+Adding a second caller to the same operation affects call sites only. An unresolved
+call is an analysis gap, and a zero backlog alone cannot establish completion.
+
+- Use the metric selector for handwritten, generated or unresolved call sites, missing
+  contracts or missing transport. The last two include known server operations with no
+  evidenced web caller. Counts may be partial. Missing measurements produce gaps.
+- Pick 7 days, 28 days or all comparable observations. The first observation inside
+  the window is the baseline. The time axis uses UTC source commit times and ends at
+  the selected snapshot. Each step represents a retained observation. The vertical
+  scale fits the data by default and can start at zero for absolute context.
+- **What changed** reconciles the start and end using method/path identities entering
+  and leaving the backlog at each step. An operation that returns is counted again.
+  Exits with generated use at the next observation are shown separately. Renames,
+  scope changes, deletions and changes in static matching can also cause exits.
+  Inspect the largest change through the linked source comparison, which can span
+  several commits. The expandable table gives keyboard access to each snapshot.
+- Comparisons stop at an analyzer version change, a missing or changed snapshot digest
+  or a gap in server ownership history. Earlier revisions remain selectable. A warning
+  appears when the newest retained source revision is over three days old. Its date
+  is independent of the last collection attempt.
+
+**Where to start** groups the observed backlog by the next investigation. Operations
+with a known contract and generated transport are candidates for client changes.
+Review intentional exclusions and DTO eligibility before adding a missing contract.
+Use the owner links or search for a path, then open an operation to check its callers
+and generated methods. The module table sorts by this same backlog. The summary
+tiles link to endpoints and caller filters. In Callers, separate unresolved sites with
+no candidate from those with several candidates to investigate matching failures.
+
+The chart metric, window and caller filter can be shared, for example
+`/#/openapi?module=assessment&metric=manual&days=28` and
+`/#/openapi?view=callers&caller=unbound`.
+
+### History preparation
+
+Before development and production builds, [the history builder](../report/openapi/prepare-history.ts)
+reads one retained report at a time through the same digest, identity and schema checks
+used by report verification. It writes a compact index to the ignored generated directory.
+Identical module summaries share storage. The lazy OpenAPI route joins this index by
+digest and checks predecessor continuity, so opening the dashboard only downloads the
+selected full report. Rebuild after collecting new reports. The collector and historical
+artifacts retain their original format and evidence.
+
 ## Measurement definitions
 
 Modules are discovered from the committed server and client trees, including shared infrastructure

@@ -398,6 +398,58 @@ export function NextSteps({
   ).length
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+      {detail.units.length > 0 &&
+        detail.units.every((u) => stageOf(u) === 'modern') && (
+          <Card>
+            <CardHeader>
+              <CardTitle asChild>
+                <h2>Keep legacy dependencies out</h2>
+              </CardTitle>
+              <CardDescription>
+                All tracked units in this scope are legacy-free. Keep the lint
+                rules enabled and check new directories for lock coverage.
+              </CardDescription>
+            </CardHeader>
+            {!!detail.styles.length && (
+              <CardContent className="overflow-auto">
+                <table className="w-full text-right text-sm tabular-nums">
+                  <caption className="pb-3 text-left">
+                    Remaining stylesheet checks, including colors unrelated to
+                    Bootstrap
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th className="text-left">File</th>
+                      <th>Colors</th>
+                      <th>Bootstrap variables</th>
+                      <th>Bootstrap imports</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {detail.styles.map((file) => (
+                      <tr key={file.path} className="border-t">
+                        <th
+                          scope="row"
+                          className="py-2 text-left font-normal break-all"
+                        >
+                          <a
+                            className="underline"
+                            href={sourceUrl(detail.commit, file.path)}
+                          >
+                            {file.path}
+                          </a>
+                        </th>
+                        <td>{file.colors}</td>
+                        <td>{file.variables}</td>
+                        <td>{file.imports}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </CardContent>
+            )}
+          </Card>
+        )}
       <QuickWins detail={detail} />
       {detail.lockable.length > 0 && (
         <Card id="lockable">

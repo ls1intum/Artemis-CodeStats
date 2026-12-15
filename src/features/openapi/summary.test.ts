@@ -76,6 +76,10 @@ test('module comparisons keep mixed use, cross-area calls, shared warnings and u
   const beta = rows.find((row) => row.module.id === 'beta')!
   assert.equal(alpha.mixed, 1)
   assert.equal(alpha.manual, 1)
+  assert.equal(alpha.backlog, 1)
+  assert.equal(alpha.replaceable, 1)
+  assert.equal(beta.backlog, 0)
+  assert.equal(sortModules(rows, 'backlog', true)[0].module.id, 'alpha')
   assert.equal(beta.manual, 0)
   assert.equal(beta.sharedWarning, true)
   assert.equal(beta.readiness?.migration, 'blocked')
@@ -93,6 +97,7 @@ test('module comparisons keep mixed use, cross-area calls, shared warnings and u
   const shared = rows.find((row) => row.module.id === 'shared-ui')!
   assert.equal(shared.readiness?.migration, 'not-applicable')
   assert.equal(shared.operations, 0)
+  assert.equal(shared.backlog, undefined)
 })
 
 test('work partition follows caller bindings and groups preserve every record and overlapping categories', () => {

@@ -31,10 +31,11 @@ export async function loadOpenApiReport(
   baseUrl = import.meta.env?.BASE_URL ?? '/',
   request: typeof fetch = fetch,
 ) {
-  const read = async (file: string, cache: RequestCache) => {
+  const read = async (file: string) => {
     const response = await request(`${baseUrl}openapi/${file}`, {
       signal,
-      cache,
+      // Recollection can replace a report at the same commit with a new digest.
+      cache: 'no-cache',
     })
     if (!response.ok)
       throw new Error(
@@ -66,7 +67,7 @@ export async function loadOpenApiReport(
     }
   }
   const manifest = validate(
-    json(await read('index.json', 'no-cache'), 'index.json'),
+    json(await read('index.json'), 'index.json'),
     manifestSchema,
     'index.json',
   )
@@ -85,7 +86,7 @@ export async function loadOpenApiReport(
     throw new Error(
       'OpenAPI report identity mismatch: snapshot filename does not match its revision.',
     )
-  const bytes = await read(entry.file, 'default')
+  const bytes = await read(entry.file)
   const digest = await crypto.subtle.digest(
     'SHA-256',
     new TextEncoder().encode(bytes),
