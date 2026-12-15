@@ -1,4 +1,5 @@
 import type { ModuleAssessment, NextStep, Snapshot } from './model'
+import { clientStep, hasManualUse } from './history'
 import { scopeReport } from './scope'
 
 export type ReportScope = ReturnType<typeof scopeReport>
@@ -127,9 +128,17 @@ export function moduleRows(snapshot: Snapshot, modules: ModuleAssessment[]) {
     const scope = scopeReport(snapshot, module.id)
     const inventory = module.measurements.uniqueOperations
     const readiness = scope.readiness[0]
+    const backlog =
+      inventory.state === 'measured' &&
+      module.measurements.manualCallSites.state === 'measured' &&
+      module.inventory.state !== 'no-rest'
+        ? scope.operations.filter(hasManualUse)
+        : undefined
     return {
       module,
       coverage: coverageRows(scope),
+      backlog: backlog?.length,
+      replaceable: backlog?.filter((o) => clientStep(o) === 'replace').length,
       mixed: scope.counts.adoption.mixed ?? 0,
       readiness,
       sharedWarning:
@@ -147,7 +156,7 @@ export function moduleRows(snapshot: Snapshot, modules: ModuleAssessment[]) {
   })
 }
 
-export type ModuleSort = 'id' | 'operations' | 'missing' | 'manual'
+export type ModuleSort = 'id' | 'operations' | 'missing' | 'manual' | 'backlog'
 export function sortModules(
   rows: ReturnType<typeof moduleRows>,
   key: ModuleSort,

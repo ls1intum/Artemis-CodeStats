@@ -85,6 +85,16 @@ test('generator catches up missed commits, preserves source checkout, is idempot
     const { ['rules/no-bootstrap-classes.mjs']: rule, ...files } = fixtureFiles
     writeFixture(repo, {
       ...files,
+      'eslint.config.mjs':
+        "import { migratedFolders } from './config/eslint/client-lint-settings.mjs'\n" +
+        files['eslint.config.mjs'].replace(
+          "'src/main/webapp/app/admin/**/*.html'",
+          "...migratedFolders('html')",
+        ),
+      'config/eslint/client-lint-settings.mjs': [
+        "const modules = ['admin']",
+        'export const migratedFolders = (ext) => modules.map((m) => `src/main/webapp/app/${m}/**/*.${ext}`)',
+      ].join('\n'),
       'config/eslint/rules/no-bootstrap-classes.mjs':
         "export { isBanned, bannedClassesInBindingExpression } from './class-list.mjs'",
       'config/eslint/rules/class-list.mjs':

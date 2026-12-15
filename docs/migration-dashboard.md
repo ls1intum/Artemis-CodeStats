@@ -1,4 +1,4 @@
-# Client UI modernization dashboard
+# Client UI modernization archive
 
 Tracks the Artemis client migration from Bootstrap, ng-bootstrap and PrimeNG to Tailwind and
 the TUM AET UI kit (`@tumaet/ui-angular`, called TUM UI until 0.2.0). Bootstrap is measured with Artemis's own definition of the
@@ -132,7 +132,7 @@ parses templates with `@angular/compiler`).
 
 `public/migrations/index.json` holds a summary (totals, compact per-section rows, commit
 subject, first parent, author with GitHub login, rule hash) for the kit-pilot baseline, weekly samples until package adoption, and every
-first-parent commit since. `public/migrations/<sha>.json` exists for every one of those
+first-parent commit through the final collection. `public/migrations/<sha>.json` exists for every one of those
 commits: weekly commits and the two milestones (`bases` in the manifest) hold the full detail
 (units, routed pages, blockers, stylesheets, lockable directories, kit selectors, diagnostics,
 rule blob hash); every other commit holds a patch against the base before it (units and
@@ -154,7 +154,7 @@ the kit keep being measured. A rule that is still enabled but not found is an er
 retirement.
 
 The analyzer executes the rule module of the analyzed commit (`git archive`, no checkout).
-That is code from the Artemis repository running in the collection workflow; the rule is
+Local reproduction executes code from the Artemis repository. The rule is
 dependency-free today and the import fails loudly if it stops exporting the matcher.
 
 ## Dashboard
@@ -185,51 +185,19 @@ npm test                      # analyzer fixture, generator against a temporary 
 npm run build
 npx playwright install chromium firefox && npm run test:e2e
 git submodule update --init artemis
-npm run report:ui             # incremental; --rebuild after changing the analyzer
+npx tsx report/ui/validate-index.ts
+# Optional isolated reproduction of the final UI snapshot
+npm run report:ui -- --ref 991ef0a53584da6d20d4984434be29d063957188 --output .context/ui-reproduction
 ```
 
 ## Collection and publication
 
-- Hourly at minute 17 (`.github/workflows/daily-report.yml`), plus manual dispatch and an
-  optional `repository_dispatch` event `artemis-updated`. The collector fetches
-  `origin/develop`, analyzes every missing first-parent commit, runs the tests, commits the
-  submodule pin and reports with a main-only environment deploy key, then verifies, builds and deploys that exact
-  commit to Pages through the reusable verification workflow. No PAT is required. See [main branch protection](branch-protection.md) for the publication credential and rules.
-- The same `GITHUB_TOKEN` resolves GitHub logins for new commit authors through the public
-  Artemis commits API (at most 200 requests per run; a rejected token, a rate limit or a
-  network failure ends lookups for that run without failing it, and unresolved commits are
-  asked again next run). `npm test` proves the token can read that API whenever
-  `GITHUB_TOKEN` is set; PR CI (`reports` job in `ci.yml`) also reruns the generator
-  incrementally against the pinned submodule and fails when the committed reports differ, so
-  analyzer changes must ship regenerated data.
-- Unchanged runs create no commit but still verify and deploy, which retries a failed
-  deployment. Concurrent `main` updates reject the push; the next run catches up. A remote-HEAD
-  guard skips deployments overtaken by a newer default-branch revision and fails closed when
-  the lookup fails.
-- Collection has a **job-level** lock, independent of Pages. New deployments replace obsolete
-  deployments, including ones waiting before a runner starts. The archive includes complete lint
-  rule directories, so shared matcher imports work in snapshot and contributor analysis.
-- Pages publication checks the live manifest against the exact verified commit and loads the
-  latest snapshot plus its default comparison, including their patch bases. CDN propagation is
-  retried for a bounded period; missing, stale or invalid files fail publication.
-- An independent hourly health workflow (`report-health.yml`, minute 47) cancels collector runs
-  older than 45 minutes, including waiting deployments. It compares the deployed manifest with
-  Artemis develop; a mismatch older than three hours, or an unavailable/invalid report, opens
-  or updates the tracking issue. It requests recovery when no healthy collector is active.
-  Its workflow token has `actions: write` and `issues: write`; no personal token is needed.
-- A failed run opens the issue "UI migration collection is failing" (or comments on it) and the
-  next successful run closes it. The dashboard shows a red banner once the newest collected
-  Artemis commit is more than three days old. Both exist because the collector failed silently
-  from Sep 25 to Oct 6, 2026 after Artemis renamed the kit and moved the rule.
-- GitHub may delay or drop scheduled runs; `generatedAt` is the analysis time, not the last
-  successful check. See the
-  [collection runs](https://github.com/ls1intum/Artemis-CodeStats/actions/workflows/daily-report.yml).
-- After merging workflow changes, dispatch the collector once and confirm the published SHA
-  flows through verification and Pages, then rerun it unchanged to exercise the
-  no-empty-commit path. PR CI cannot exercise the write-enabled path.
+The archived [UI dashboard](https://ls1intum.github.io/Artemis-CodeStats/#/ui) ends at
+[991ef0a5](https://github.com/ls1intum/Artemis/commit/991ef0a53584da6d20d4984434be29d063957188)
+on December 13, 2026. All 1,067 tracked units were legacy-free. The 409 remaining style
+matches were literal colors. The separate [OpenAPI workflow](openapi-dashboard.md#ci-and-verification)
+updates the Artemis pin. It leaves the UI manifest, bases and patches unchanged.
 
-References: [GitHub schedule behavior](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule),
-[token-trigger restrictions](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow),
-[reusable workflows](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows),
-[workflow and job concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency),
-[force-cancel API](https://docs.github.com/en/rest/actions/workflow-runs#force-cancel-a-workflow-run).
+PR verification validates the frozen files. Deployment checks the published archive against
+its own manifest. The health monitor only compares OpenAPI with upstream. Links such as
+`/#/?view=modules&module=course` still resolve to their original UI view under `/#/ui`.

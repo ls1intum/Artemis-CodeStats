@@ -491,3 +491,29 @@ test('moved rule and renamed kit give the same numbers as the original layout', 
     rmSync(moved, { recursive: true, force: true })
   }
 })
+
+test('imported lock helpers resolve only the named settings export and its own constants', () => {
+  const config = [
+    "import { migratedFolders as paths } from './config/eslint/client-lint-settings.mjs'",
+    "const modules = ['wrong']",
+    "export default [{files: paths('html'), rules: {'localRules/no-bootstrap-classes':'error'}}]",
+  ].join('\n')
+  const settings = [
+    "const modules = ['account']",
+    'export const migratedFolders = ext => modules.map(m => `src/main/webapp/app/${m}/**/*.${ext}`)',
+  ].join('\n')
+  assert.deepEqual(parseLockGlobs(config, settings), [
+    `${app}/account/**/*.html`,
+  ])
+  for (const invalid of [
+    undefined,
+    settings.replace('export ', ''),
+    settings.replace("['account']", 'getModules()'),
+  ])
+    assert.throws(() => parseLockGlobs(config, invalid), /non-literal/)
+  assert.throws(
+    () =>
+      parseLockGlobs(config.replace('client-lint-settings', 'other'), settings),
+    /non-literal/,
+  )
+})

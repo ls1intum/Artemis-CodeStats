@@ -61,7 +61,7 @@ jobs:
         with:
           path: dist
 
-  # UI history is checked incrementally with cached GitHub identities. OpenAPI is rebuilt in
+  # Validate the frozen UI archive without regenerating it. OpenAPI is rebuilt in
   # isolation, including its current analyzer/configuration inputs, without changing evidence.
   # Checked at the branch head, not the merge ref, whose submodule pin may already be newer.
   reports:
@@ -84,9 +84,7 @@ jobs:
           distribution: temurin
           java-version: '17'
       - run: npm ci
-      - run: npm run report:ui -- --ref "$(node -p 'require("./public/migrations/index.json").snapshots.at(-1).commit')"
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
+      - run: npx tsx report/ui/validate-index.ts
       - run: npm run report:openapi:verify
       - name: Independent OpenAPI source acceptance
         run: node --import tsx --test report/openapi/acceptance.test.ts

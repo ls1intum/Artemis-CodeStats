@@ -1,5 +1,6 @@
 import {
   createRouter,
+  redirect,
   createHashHistory,
   createRootRoute,
   createRoute,
@@ -37,6 +38,24 @@ const openApiSearchSchema = z.object({
   module: openApiSearchValue,
   operation: openApiSearchValue,
   snapshot: openApiSearchValue,
+  caller: openApiSearchValue,
+  baseline: openApiSearchValue,
+  metric: z
+    .enum([
+      'operations',
+      'manual',
+      'lines',
+      'generated',
+      'unresolved',
+      'contracts',
+      'transport',
+    ])
+    .optional()
+    .catch(undefined),
+  days: z
+    .union([z.literal(7), z.literal(28)])
+    .optional()
+    .catch(undefined),
 })
 
 const rootRoute = createRootRoute({
@@ -46,6 +65,18 @@ const rootRoute = createRootRoute({
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
+  validateSearch: (search) => searchSchema.parse(search),
+  beforeLoad: ({ search }) => {
+    // Pre-archive links used the root hash with UI filters.
+    if (Object.values(search).some((value) => value !== undefined))
+      throw redirect({ to: '/ui', search, replace: true })
+    throw redirect({ to: '/openapi', replace: true })
+  },
+})
+
+const uiRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/ui',
   component: lazyRouteComponent(
     () => import('@/features/migrations/dashboard'),
     'MigrationDashboard',
@@ -84,7 +115,7 @@ const openApiRoute = createRoute({
       deps,
       abortController.signal,
     ),
-  staleTime: Infinity,
+  staleTime: 5 * 60_000,
   pendingComponent: OpenApiPending,
   errorComponent: OpenApiError,
   component: lazyRouteComponent(
@@ -123,6 +154,7 @@ const dtoUsageRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   indexRoute,
+  uiRoute,
   decoratorlessRoute,
   dtoUsageRoute,
   openApiRoute,

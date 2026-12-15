@@ -15,3 +15,4 @@ console.log(
     ? problems.join('\n')
     : 'Collector and deployed report are healthy',
 )
+if (problems.length) process.exitCode = 1

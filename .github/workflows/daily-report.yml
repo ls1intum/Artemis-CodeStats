@@ -22,7 +22,6 @@ jobs:
       contents: read
     outputs:
       commit: ${{ steps.publish.outputs.commit }}
-      ui: ${{ steps.collect.outputs.ui }}
       openapi: ${{ steps.collect.outputs.openapi }}
     runs-on: ubuntu-latest
     if: github.ref_name == github.event.repository.default_branch
@@ -50,13 +49,11 @@ jobs:
           git -C artemis fetch origin develop
           git -C artemis checkout --detach origin/develop
           echo "commit=$(git -C artemis rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - name: Collect and validate each dashboard independently
+      - name: Collect and verify OpenAPI
         id: collect
         run: npx tsx report/collect-reports.ts "${{ steps.artemis.outputs.commit }}"
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-      - name: Keep the previous pin if neither report could advance
-        if: steps.collect.outputs.ui != 'success' && steps.collect.outputs.openapi != 'success'
+      - name: Keep the previous pin if OpenAPI could not advance
+        if: steps.collect.outputs.openapi != 'success'
         run: git -C artemis checkout --detach "$(git rev-parse HEAD:artemis)"
       - name: Publish validated reports
         id: publish
@@ -76,7 +73,7 @@ jobs:
       ref: ${{ needs.generate-report.outputs.commit }}
       report-only: true
 
-  # Report partial failure without preventing the successful dashboard's deployment.
+  # Deploy the last good evidence and failure status before failing the job.
   collection-result:
     needs: [generate-report, deploy]
     if: always()
@@ -85,37 +82,7 @@ jobs:
     steps:
       - name: Mark a degraded collection as failed
         env:
-          UI_RESULT: ${{ needs.generate-report.outputs.ui }}
           OPENAPI_RESULT: ${{ needs.generate-report.outputs.openapi }}
         run: |
-          echo "UI collection: $UI_RESULT; OpenAPI collection: $OPENAPI_RESULT"
-          test "$UI_RESULT" = success && test "$OPENAPI_RESULT" = success
-
-  # A failing collection must not go unnoticed: one open issue tracks it, with a comment per
-  # failed run, and the next successful run closes it.
-  alert:
-    needs: [generate-report, deploy, collection-result]
-    if: always() && github.ref_name == github.event.repository.default_branch
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      issues: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      TITLE: UI migration collection is failing
-      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-      FAILED: ${{ needs.generate-report.result != 'success' || needs.deploy.result != 'success' || needs['collection-result'].result != 'success' }}
-    steps:
-      - name: Open, update or close the tracking issue
-        run: |
-          issue=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')
-          if [ "$FAILED" = "true" ]; then
-            if [ -n "$issue" ]; then
-              gh issue comment "$issue" --body "Still failing: $RUN"
-            else
-              gh issue create --title "$TITLE" --body "The hourly UI/OpenAPI migration collection or deployment failed and the dashboards may no longer be updated. First failing run: $RUN. Read the failed step's log; the issue closes itself after the next successful run."
-            fi
-          elif [ -n "$issue" ]; then
-            gh issue close "$issue" --comment "Recovered: $RUN"
-          fi
+          echo "OpenAPI collection: $OPENAPI_RESULT"
+          test "$OPENAPI_RESULT" = success

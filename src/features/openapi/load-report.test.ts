@@ -28,10 +28,7 @@ test('loader uses the deployment base, signal and manifest digest, and preserves
     async (url: string, options: RequestInit) => {
       requests.push(url)
       assert.equal(options.signal, signal)
-      assert.equal(
-        options.cache,
-        url.endsWith('index.json') ? 'no-cache' : 'default',
-      )
+      assert.equal(options.cache, 'no-cache')
       return new Response(
         url.endsWith('index.json') ? JSON.stringify(manifest) : bytes,
       )

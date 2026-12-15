@@ -24,11 +24,7 @@ type Options = {
   runUrl: string
   timeoutMs?: number
 }
-export type Pipeline = (
-  dashboard: Dashboard,
-  output: string,
-  signal: AbortSignal,
-) => Promise<void>
+export type Pipeline = (output: string, signal: AbortSignal) => Promise<void>
 
 function command(root: string, args: string[], signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
@@ -97,7 +93,7 @@ export async function collectReports(options: Options, pipeline?: Pipeline) {
   }
   const execute: Pipeline =
     pipeline ??
-    (async (dashboard, output, signal) => {
+    (async (output, signal) => {
       const args = [
         '--repo',
         options.repo,
@@ -106,70 +102,49 @@ export async function collectReports(options: Options, pipeline?: Pipeline) {
         '--output',
         output,
       ]
+      await command(options.root, ['report/openapi/index.ts', ...args], signal)
       await command(
         options.root,
-        [`report/${dashboard}/index.ts`, ...args],
-        signal,
-      )
-      await command(
-        options.root,
-        dashboard === 'ui'
-          ? [
-              'report/ui/validate-index.ts',
-              '--output',
-              output,
-              '--ref',
-              options.ref,
-            ]
-          : ['report/openapi/verify-index.ts', ...args],
+        ['report/openapi/verify-index.ts', ...args],
         signal,
       )
     })
   try {
-    const results = await Promise.all(
-      (['ui', 'openapi'] as const).map(async (dashboard) => {
-        const output = path.join(temporary, dashboard)
-        try {
-          await cp(destinations[dashboard], output, { recursive: true })
-          await execute(
-            dashboard,
-            output,
-            AbortSignal.timeout(options.timeoutMs ?? 15 * 60_000),
-          )
-          const commit = await publishedCommit(output, dashboard)
-          if (commit !== options.ref)
-            throw new Error(
-              'Collected report does not match the requested revision',
-            )
-          await install(output, destinations[dashboard])
-          return {
-            dashboard,
-            state: 'success' as const,
-            publishedCommit: commit,
-          }
-        } catch (error) {
-          console.error(
-            `${dashboard} collection failed; published reports retained: ${String(error)}`,
-          )
-          return {
-            dashboard,
-            state: 'failed' as const,
-            publishedCommit: await publishedCommit(
-              destinations[dashboard],
-              dashboard,
-            ),
-          }
-        }
-      }),
-    )
+    const output = path.join(temporary, 'openapi')
+    let openapi: CollectionStatus['dashboards']['openapi']
+    try {
+      await cp(destinations.openapi, output, { recursive: true })
+      const signal = AbortSignal.timeout(options.timeoutMs ?? 15 * 60_000)
+      await execute(output, signal)
+      signal.throwIfAborted()
+      const commit = await publishedCommit(output, 'openapi')
+      if (commit !== options.ref)
+        throw new Error(
+          'Collected report does not match the requested revision',
+        )
+      await install(output, destinations.openapi)
+      openapi = { state: 'success', publishedCommit: commit }
+    } catch (error) {
+      console.error(
+        `OpenAPI collection failed, published reports retained: ${String(error)}`,
+      )
+      openapi = {
+        state: 'failed',
+        publishedCommit: await publishedCommit(destinations.openapi, 'openapi'),
+      }
+    }
     const status = collectionStatusSchema.parse({
       schemaVersion: 1,
       updatedAt: new Date().toISOString(),
       attemptedCommit: options.ref,
       runUrl: options.runUrl,
-      dashboards: Object.fromEntries(
-        results.map(({ dashboard, ...result }) => [dashboard, result]),
-      ),
+      dashboards: {
+        ui: {
+          state: 'archived',
+          publishedCommit: await publishedCommit(destinations.ui, 'ui'),
+        },
+        openapi,
+      },
     })
     const statusPath = path.join(options.root, 'public/collection-status.json')
     let prior: CollectionStatus | undefined
@@ -219,6 +194,6 @@ if (
   if (GITHUB_OUTPUT)
     await appendFile(
       GITHUB_OUTPUT,
-      `ui=${status.dashboards.ui.state}\nopenapi=${status.dashboards.openapi.state}\n`,
+      `openapi=${status.dashboards.openapi.state}\n`,
     )
 }

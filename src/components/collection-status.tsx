@@ -22,12 +22,8 @@ export function CollectionStatusBanner() {
       })
     return () => controller.abort()
   }, [])
-  const failures =
-    status &&
-    (['ui', 'openapi'] as const).filter(
-      (key) => status.dashboards[key].state === 'failed',
-    )
-  if (!status || !failures?.length) return null
+  if (status?.dashboards.openapi.state !== 'failed') return null
+  const revision = status.dashboards.openapi.publishedCommit?.slice(0, 8)
   return (
     <aside
       aria-label="Collection status"
@@ -35,14 +31,11 @@ export function CollectionStatusBanner() {
       aria-atomic="true"
       className="mx-auto max-w-[1440px] m-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"
     >
-      <strong>Some reports could not update.</strong>{' '}
-      {failures
-        .map(
-          (key) =>
-            `${key === 'ui' ? 'UI modernization' : 'OpenAPI migration'} retains its last valid report (${status.dashboards[key].publishedCommit?.slice(0, 8) ?? 'no report available'})`,
-        )
-        .join('; ')}
-      . The other dashboard can still update.{' '}
+      <strong>OpenAPI collection failed.</strong> OpenAPI migration{' '}
+      {revision
+        ? `retains its last valid report (${revision})`
+        : 'has no published data'}
+      .{' '}
       <a className="underline" href={status.runUrl}>
         Check the collection log
       </a>

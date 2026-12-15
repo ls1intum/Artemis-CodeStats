@@ -55,10 +55,10 @@ export function Headline({
           <Delta value={t.legacyFree - c.legacyFree} positive="up" /> vs.
           comparison
         </Tile>
-        <Tile title="Bootstrap hits" value={number(hits(t))}>
-          {number(t.classHits)} class tokens (what Artemis's lint counts) +{' '}
-          {number(t.styleHits)} SCSS values ·{' '}
-          <Delta value={hits(t) - hits(c)} /> vs. comparison
+        <Tile title="Class and style hits" value={number(hits(t))}>
+          {number(t.classHits)} Bootstrap class tokens + {number(t.styleHits)}{' '}
+          stylesheet matches · <Delta value={hits(t) - hits(c)} /> vs.
+          comparison
           {recent &&
             ` · ${pace(recent)} over ${Math.round(recent.weeks)} weeks`}
           {overall &&
@@ -66,14 +66,14 @@ export function Headline({
             ` · ${pace(overall)} since adoption`}
         </Tile>
         <Tile title="Units using PrimeNG" value={number(t.primeng)}>
-          <Delta value={t.primeng - c.primeng} /> vs. comparison ·{' '}
-          {percent(replaceable.primeng[0], replaceable.primeng[1])} of its
-          usages have a kit component
+          <Delta value={t.primeng - c.primeng} /> vs. comparison
+          {replaceable.primeng[1] > 0 &&
+            ` · ${percent(...replaceable.primeng)} of usages have a kit component`}
         </Tile>
         <Tile title="Units using ng-bootstrap" value={number(t.ngBootstrap)}>
-          <Delta value={t.ngBootstrap - c.ngBootstrap} /> vs. comparison ·{' '}
-          {percent(replaceable.ngBootstrap[0], replaceable.ngBootstrap[1])} of
-          its usages have a kit component
+          <Delta value={t.ngBootstrap - c.ngBootstrap} /> vs. comparison
+          {replaceable.ngBootstrap[1] > 0 &&
+            ` · ${percent(...replaceable.ngBootstrap)} of usages have a kit component`}
         </Tile>
         <Tile title="Units using TUM AET UI" value={number(t.tumUi)}>
           <Delta value={t.tumUi - c.tumUi} positive="up" /> vs. comparison ·{' '}
@@ -93,15 +93,20 @@ export function Headline({
         entries
         {t.lockedResidue > 0 &&
           `, ${t.lockedResidue} hits outside the templates the lint scans`}
-        ; {number(lockableUnits)} units in {number(t.lockableDirs)} directories
-        can be locked now ·{' '}
-        <Link
-          to="/"
-          search={(previous) => ({ ...previous, view: 'next' })}
-          className="underline underline-offset-4"
-        >
-          lock entries
-        </Link>
+        {lockableUnits > 0 && (
+          <>
+            {' '}
+            · {number(lockableUnits)} units in {number(t.lockableDirs)}{' '}
+            directories can be locked now ·{' '}
+            <Link
+              to="/ui"
+              search={(previous) => ({ ...previous, view: 'next' })}
+              className="underline underline-offset-4"
+            >
+              lock entries
+            </Link>
+          </>
+        )}
       </p>
     </div>
   )

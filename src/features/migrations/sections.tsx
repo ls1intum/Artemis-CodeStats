@@ -110,7 +110,7 @@ export function Sections({
     },
     {
       id: 'hits',
-      header: 'Bootstrap hits',
+      header: 'Class and style hits',
       accessorFn: (r) => hits(r.section),
       meta: { align: 'right' },
       cell: ({ getValue }) => number(getValue<number>()),
