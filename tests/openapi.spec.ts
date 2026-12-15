@@ -58,12 +58,14 @@ async function mockReport(page: Page, snapshot = fixture) {
     }),
   )
 }
-async function pinnedSnapshot(page: Page): Promise<Snapshot> {
+async function pinnedSnapshot(
+  page: Page,
+  commit = acceptance.artemisCommit,
+): Promise<Snapshot> {
   const { gunzipSync } = await import('node:zlib')
   const manifest = await (await page.request.get('./openapi/index.json')).json()
   const entry = manifest.snapshots.find(
-    (entry: { artemisCommit: string }) =>
-      entry.artemisCommit === acceptance.artemisCommit,
+    (entry: { artemisCommit: string }) => entry.artemisCommit === commit,
   )
   const response = await page.request.get(`./openapi/${entry.file}`)
   const bytes = await response.body()
@@ -97,6 +99,7 @@ test('overview separates operation counts and production calls with compact summ
   await mockReport(page, snapshot)
   await page.goto('./#/openapi')
   await loaded(page)
+  await page.getByRole('tab', { name: 'Scope & sources', exact: true }).click()
   const operations = section(page, 'Operation coverage')
   const calls = section(page, 'Detected production calls')
   await expect(operations.locator('[data-chart]')).toBeVisible()
@@ -116,6 +119,7 @@ test('overview separates operation counts and production calls with compact summ
   await expect(
     page.getByRole('heading', { name: 'Percentage eligibility', exact: true }),
   ).toHaveCount(0)
+  await page.getByRole('tab', { name: 'Modules', exact: true }).click()
   const table = section(page, 'All module assessments').getByRole('table')
   await expect(table.locator('tbody tr')).toHaveCount(4)
   await expect(table).toContainText('1 mixed operation')
@@ -174,6 +178,7 @@ test('chart tooltips separate labels from counts on desktop and mobile', async (
   }
   await page.goto('./#/openapi?snapshot=' + acceptance.artemisCommit)
   await loaded(page)
+  await page.getByRole('tab', { name: 'Scope & sources', exact: true }).click()
   const coverage = section(page, 'Operation coverage')
   const calls = section(page, 'Detected production calls')
   for (const [size, width] of [
@@ -224,11 +229,12 @@ test('unavailable call evidence is not a zero bar and shared records remain sepa
     reason: 'Synthetic unavailable call assessment',
   }
   await mockReport(page, snapshot)
-  await page.goto('./#/openapi?module=beta')
+  await page.goto('./#/openapi?module=beta&view=analysis')
   await loaded(page)
   const calls = section(page, 'Detected production calls')
   await expect(calls).toContainText('unknown')
   await expect(calls.locator('[data-chart]')).toHaveCount(0)
+  await page.getByRole('tab', { name: 'Next steps', exact: true }).click()
   await expect(
     section(page, 'Next steps').locator('details[open]'),
   ).toHaveCount(0)
@@ -264,7 +270,8 @@ test('calendar shows module work separately from shared analysis without a giant
   test.setTimeout(60_000)
   await page.setViewportSize({ width: 1440, height: 1100 })
   await page.goto(
-    './#/openapi?module=calendar&snapshot=' + acceptance.artemisCommit,
+    './#/openapi?view=modules&module=calendar&snapshot=' +
+      acceptance.artemisCommit,
   )
   await loaded(page)
   await expect(
@@ -394,9 +401,10 @@ test('active navigation and retained report cover every discovered module under 
     'https://github.com/ls1intum/Artemis-CodeStats/blob/main/docs/openapi-dashboard.md',
   )
   const manifest = await (await page.request.get('./openapi/index.json')).json()
-  const snapshot = await (
-    await page.request.get(`./openapi/${manifest.snapshots[0].file}`)
-  ).json()
+  const snapshot = await pinnedSnapshot(
+    page,
+    manifest.snapshots[0].artemisCommit,
+  )
   await expect(section(page, 'Inventory and analysis coverage')).toContainText(
     snapshot.operations.length.toLocaleString('en-US'),
   )
@@ -545,7 +553,7 @@ test('module filters scope every summary and view while preserving cross-area ca
       .getByText('Production adoption', { exact: true })
       .locator('..'),
   ).toContainText('100% (1/1)')
-  await page.getByRole('tab', { name: 'Overview', exact: true }).click()
+  await page.getByRole('tab', { name: 'Next steps', exact: true }).click()
   const readiness = section(page, 'Migration and protection prerequisites')
   await expect(readiness).toContainText('candidate')
   await expect(readiness).not.toContainText('alpha')
@@ -661,7 +669,7 @@ test('no-REST and limited modules have evidence, and invalid filters offer recov
   await expect(section(page, 'Endpoints')).toContainText(
     'No inventoried operations',
   )
-  await page.getByRole('tab', { name: 'Overview', exact: true }).click()
+  await page.getByRole('tab', { name: 'Scope & sources', exact: true }).click()
   await expect(section(page, 'Operation coverage')).toContainText(
     'No owned REST operations',
   )
@@ -674,6 +682,7 @@ test('no-REST and limited modules have evidence, and invalid filters offer recov
   await page
     .getByRole('combobox', { name: 'OpenAPI module' })
     .selectOption('limited')
+  await page.getByRole('tab', { name: 'Overview', exact: true }).click()
   await expect(section(page, 'limited module')).toContainText(
     'Reconcile the custom mapping annotation',
   )
@@ -719,7 +728,7 @@ test('shared unassigned calls stay visible without becoming module counts or exc
   await expect(section(page, 'Inventory and analysis coverage')).toContainText(
     'Shared uncertainty · 1 unassigned record',
   )
-  await page.getByRole('tab', { name: 'Overview', exact: true }).click()
+  await page.getByRole('tab', { name: 'Next steps', exact: true }).click()
   await expect(
     section(page, 'Migration and protection prerequisites'),
   ).toContainText('blocked')
@@ -827,9 +836,10 @@ test('small-screen views reflow and keyboard entry preserves the deep link', asy
     await page.getByRole('tab', { name: tab, exact: true }).click()
     await expect(section(page, heading)).toBeVisible()
   }
-  await page.getByRole('tab', { name: 'Overview', exact: true }).click()
+  await page.getByRole('tab', { name: 'Scope & sources', exact: true }).click()
   await expect(section(page, 'Operation coverage')).toBeVisible()
   await expect(section(page, 'Detected production calls')).toBeVisible()
+  await page.getByRole('tab', { name: 'Modules', exact: true }).click()
   expect(
     await section(page, 'All module assessments')
       .getByRole('table')
@@ -840,6 +850,10 @@ test('small-screen views reflow and keyboard entry preserves the deep link', asy
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true)
+  await page.getByRole('tab', { name: 'Overview', exact: true }).click()
+  await expect(
+    page.getByRole('region', { name: 'Web migration progress' }),
+  ).toBeVisible()
   await page.screenshot({
     path: testInfo.outputPath('overview-mobile.png'),
     fullPage: true,
@@ -1049,6 +1063,11 @@ test('burndown uses comparable retained evidence, supports narrow screens and op
   await expect(chart).toContainText('108 of 168 exits')
   await expect(chart.locator('.recharts-area-curve')).toHaveCount(2)
   await expect(chart).toContainText('624 still have handwritten calls')
+  await chart.getByText(/Weekly changes/).click()
+  await expect(
+    chart.getByRole('link', { name: /Net change/ }).first(),
+  ).toHaveAttribute('href', /baseline=/)
+  await chart.getByText(/Weekly changes/).click()
   await chart.getByText('Inspect operations by outcome').click()
   await chart.getByRole('button', { name: /Absent at end · 26/ }).click()
   await expect(
@@ -1097,6 +1116,10 @@ test('the work queue links to endpoint evidence and filters production transport
   await page.goto('./#/openapi')
   await loaded(page)
   await expect(page.getByText(/Burndown unavailable/)).toBeVisible()
+  await page
+    .getByRole('link', { name: /Switch web calls/ })
+    .first()
+    .click()
   const backlog = section(page, 'Where to start')
   await expect(backlog).toContainText('Mixed use')
   await backlog.getByLabel('Find client work').fill('absent')
@@ -1152,4 +1175,59 @@ test('scope reconciles the observed web population, source lines and unresolved 
   await page.getByRole('link', { name: /736 Indirect traces/ }).click()
   await expect(page.getByLabel('Caller records')).toHaveValue('indirect')
   await expect(page).toHaveURL(/caller=indirect/)
+})
+
+test('overview leads into shareable work groups, source evidence and the unresolved queue', async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(60_000)
+  const rev = 'f242e0d7c77c67a1e60f849f733ce946df88e6e6'
+  await page.setViewportSize({ width: 1360, height: 1040 })
+  await page.goto('./#/openapi?snapshot=' + rev)
+  await loaded(page)
+  const progress = page.getByRole('region', { name: 'Web migration progress' })
+  await expect(progress).toContainText('21.4%')
+  await expect(progress).toContainText('192 of 897')
+  await expect(progress).toContainText('9 possible matches')
+  await page.screenshot({ path: testInfo.outputPath('migration-desktop.png') })
+  await progress
+    .getByRole('link', { name: /Investigate missing routes/ })
+    .click()
+  const queue = section(page, 'Where to start')
+  await expect(queue).toContainText('2 matches')
+  await expect(
+    queue.getByRole('link', { name: /Gradle scan/ }),
+  ).toHaveAttribute('href', /openapi.gradle#L116/)
+  await page.screenshot({ path: testInfo.outputPath('migration-queue.png') })
+  await queue.getByLabel('Find client work').fill('ratings')
+  await expect(queue).toContainText('1 match ·')
+  await page.reload()
+  await loaded(page)
+  await expect(queue.getByLabel('Find client work')).toHaveValue('ratings')
+  await queue.getByRole('button', { name: /GET .*ratings/ }).click()
+  await expect(
+    page.getByRole('link', { name: 'View related work' }),
+  ).toBeVisible()
+  await page.getByRole('tab', { name: 'Overview' }).click()
+  await page.setViewportSize({ width: 375, height: 844 })
+  const selector = page.getByLabel('OpenAPI snapshot')
+  await expect
+    .poll(() => selector.evaluate((el) => el.clientWidth))
+    .toBeGreaterThan(310)
+  await expect(progress).toBeVisible()
+  await page.screenshot({
+    path: testInfo.outputPath('migration-mobile.png'),
+    fullPage: true,
+  })
+  await progress.getByRole('link', { name: /unresolved call sites/ }).click()
+  await page.getByRole('button', { name: /URL builder matches/ }).click()
+  await expect(page.getByLabel('Caller records')).toHaveValue('helper')
+  await expect(
+    page.getByText('Possible route from a private URL builder').first(),
+  ).toBeVisible()
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true)
 })

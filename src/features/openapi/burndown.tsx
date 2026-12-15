@@ -14,12 +14,14 @@ import { day, dayTime, number } from '../migrations/format'
 import raw from '@/generated/openapi-history.json?raw'
 import {
   compareCohort,
+  countAxis,
   seriesFor,
   windowStats,
   type Archive,
   type Metric,
   type Point,
 } from './history'
+import { Weekly } from './weekly'
 import { Cohort } from './cohort'
 import type { Manifest } from './model'
 
@@ -28,7 +30,7 @@ const archive: Archive = JSON.parse(raw)
 const metrics = {
   operations: [
     'Operations with handwritten calls',
-    'Each method and path counts once, including mixed use. The goal is zero detected operations with handwritten calls.',
+    'Endpoints still using handwritten HTTP. The dashed line follows only those present at the start.',
   ],
   manual: [
     'Handwritten call sites',
@@ -112,8 +114,7 @@ export function Burndown({
     ...(comparison?.samples.map((p) => p.original) ?? []),
   )
   const max = Math.max(...values)
-  const padding = Math.max(1, Math.ceil((max - min) * 0.12))
-  const floor = zero ? 0 : Math.max(0, min - padding)
+  const { floor, ceiling, ticks } = countAxis(min, max, zero)
   const color =
     metric === 'generated'
       ? 'var(--chart-2)'
@@ -205,7 +206,7 @@ export function Burndown({
           </button>
         </p>
       )}
-      <div className="grid min-w-0 gap-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_16rem] lg:gap-8">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_17rem] lg:gap-6">
         <div className="grid min-w-0 gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div
@@ -237,7 +238,7 @@ export function Burndown({
           {values.length >= 2 && start.time < end.time ? (
             <ChartContainer
               aria-hidden="true"
-              className="h-60 w-full aspect-auto"
+              className="h-60 w-full aspect-auto sm:h-72"
               config={{ [metric]: { label: title, color } }}
             >
               <AreaChart
@@ -256,7 +257,7 @@ export function Burndown({
                   dataKey="time"
                   type="number"
                   domain={['dataMin', 'dataMax']}
-                  scale="time"
+                  scale="utc"
                   tickFormatter={date}
                   tickLine={false}
                   axisLine={false}
@@ -265,7 +266,8 @@ export function Burndown({
                 />
                 <YAxis
                   allowDecimals={false}
-                  domain={[floor, max + padding]}
+                  domain={[floor, ceiling]}
+                  ticks={ticks}
                   width={48}
                   tickLine={false}
                   axisLine={false}
@@ -317,6 +319,7 @@ export function Burndown({
                 {comparison && (
                   <Area
                     type="stepAfter"
+                    baseValue={floor}
                     dataKey="original"
                     stroke="var(--chart-2)"
                     strokeDasharray="5 4"
@@ -355,11 +358,11 @@ export function Burndown({
                   className="w-6 border-t-[3px]"
                   style={{ borderColor: color }}
                 />
-                Total with handwritten calls
+                All remaining endpoints
               </span>
               <span className="inline-flex items-center gap-2">
                 <span className="w-6 border-t-2 border-dashed border-chart-2" />
-                From the starting cohort
+                Still open from the start
               </span>
             </div>
           )}
@@ -369,7 +372,7 @@ export function Burndown({
             unavailable evidence.
           </p>
         </div>
-        <div className="flex min-w-0 flex-col gap-4 rounded-lg bg-muted/50 p-4 text-sm">
+        <div className="flex min-w-0 flex-col gap-3 rounded-lg bg-slate-50 p-4 text-sm">
           <h3 className="font-semibold">What changed</h3>
           <label className="grid gap-1 text-xs text-muted-foreground">
             Compare from
@@ -406,12 +409,18 @@ export function Burndown({
             {metric === 'operations' && movement && (
               <>
                 <div className="flex justify-between gap-2">
-                  <dt>Entered backlog</dt>
+                  <dt>Added or returned</dt>
                   <dd>+{number(movement.entered)}</dd>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <dt>Left backlog</dt>
-                  <dd>−{number(movement.left)}</dd>
+                  <dt>Left with generated calls</dt>
+                  <dd className="text-teal-800">
+                    −{number(movement.generatedAfter)}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt>Other exits</dt>
+                  <dd>−{number(movement.left - movement.generatedAfter)}</dd>
                 </div>
               </>
             )}
@@ -435,9 +444,7 @@ export function Burndown({
           )}
           {largest && (
             <div className="mt-auto border-t pt-3">
-              <p className="text-xs text-muted-foreground">
-                Largest change between snapshots
-              </p>
+              <p className="text-xs text-muted-foreground">Largest shift</p>
               <button
                 type="button"
                 className="mt-1 cursor-pointer text-left font-medium underline underline-offset-4"
@@ -446,6 +453,25 @@ export function Burndown({
                 {signed(largest.delta)} on {date(largest.p.time)} ·{' '}
                 {largest.p.commit.slice(0, 8)}
               </button>
+              {metric === 'operations' && (
+                <button
+                  type="button"
+                  className="mt-2 block cursor-pointer text-xs font-medium text-blue-800 underline"
+                  onClick={() =>
+                    void navigate({
+                      search: (p) => ({
+                        ...p,
+                        baseline: largest.before,
+                        snapshot: largest.p.commit,
+                        days: undefined,
+                        operation: undefined,
+                      }),
+                    })
+                  }
+                >
+                  Inspect this interval
+                </button>
+              )}
               <a
                 className="mt-2 block text-xs underline underline-offset-4"
                 href={`${repositoryUrl}/compare/${largest.before}...${largest.p.commit}`}
@@ -463,6 +489,7 @@ export function Burndown({
           key={start.commit + end.commit + moduleId}
         />
       )}
+      {comparison && <Weekly points={points} />}
       <details
         key={metric + start.commit + commit}
         className="border-t px-4 py-3 text-sm sm:px-6"

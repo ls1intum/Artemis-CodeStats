@@ -11,6 +11,9 @@ Migration reports for the [Artemis learning platform](https://github.com/ls1intu
 The dashboard opens at [OpenAPI migration](https://ls1intum.github.io/Artemis-CodeStats/#/openapi).
 Select a server module and a revision, then choose the question you need to answer.
 
+- **How far along are we?** The opening percentage counts matched web endpoints
+  with generated calls and no detected handwritten calls. Mixed endpoints stay
+  in the backlog. Follow the links to inspect the denominator and possible matches.
 - **How much work remains?** The burndown shows operations with handwritten production
   calls. Compare any two compatible snapshots. The dashed line follows the original
   set, while the solid line includes incoming work. Inspect the routes behind each
@@ -18,9 +21,11 @@ Select a server module and a revision, then choose the question you need to answ
 - **What counts?** In **Scope & sources**, compare observed web operations with the
   full server inventory. Inspect uncertain routes and unresolved traces. Follow
   consumers to shared HTTP lines by client area, independent of server ownership.
-- **Where can we make a change?** The work queue separates candidates with generated
-  methods from missing contracts, generation gaps and uncertain mappings. Follow an
-  endpoint to the exact caller chain, specification and server implementation.
+- **Where can we make a change?** [Next steps](https://ls1intum.github.io/Artemis-CodeStats/#/openapi?view=next)
+  groups handwritten calls by client file or server package. Compare generated
+  candidates with the HTTP source, inspect the actual Gradle scan, share a filtered
+  queue or download its source links as JSON. [Callers](https://ls1intum.github.io/Artemis-CodeStats/#/openapi?view=callers&caller=unresolved)
+  separates ambiguous branches, URL builders and other gaps for review.
 
 Retained snapshots are stored in `public/openapi/`; the manifest identifies their Artemis
 revisions and analyzer versions. See the [OpenAPI methodology](docs/openapi-dashboard.md) for

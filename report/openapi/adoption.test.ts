@@ -777,3 +777,46 @@ test('abstract wrapper implementation nodes, reassigned DI and handwritten resou
     'HttpParams configuration is not transport',
   )
 })
+
+test('private URL helpers give review leads without changing legacy caller counts', () => {
+  const found = collect(
+    imports +
+      `
+ class Page{
+ http=inject(HttpClient)
+ private path(id:number){return \`api/items/\${id}\`}
+ private unsafe(id:number){if(id===0)return 'api/text';return 'api/items/'+id}
+ read(id:number){return this.http.get(this.path(id))}
+ other(id:number){return this.http.get(this.unsafe(id))}
+ }`,
+  )
+  const c = found.callers.find((c) => c.symbol === 'Page.read')!
+  assert.equal(c.review?.kind, 'helper')
+  if (c.review?.kind === 'helper')
+    assert.equal(c.review.operationId, 'GET /api/items/{id}')
+  assert.equal(callSiteBucket(c), 'unresolved')
+  assert.equal(
+    found.callers.find((c) => c.symbol === 'Page.other')!.review,
+    undefined,
+  )
+})
+
+test('retain every resolved request in a branching function, never count the outer site twice', () => {
+  const found = collect(
+    imports +
+      `
+ class Page{
+ http=inject(HttpClient)
+ load(flag:boolean){return flag ? this.http.get('api/text') : this.http.get('api/blob')}
+ run(){return this.load(true)}
+ }`,
+  )
+  const c = found.callers.find((c) => c.symbol === 'Page.run')!
+  assert.equal(callSiteBucket(c), 'unresolved')
+  assert.equal(c.review?.kind, 'branches')
+  if (c.review?.kind === 'branches')
+    assert.deepEqual(c.review.requests.map((r) => r.operationId).sort(), [
+      'GET /api/blob',
+      'GET /api/text',
+    ])
+})

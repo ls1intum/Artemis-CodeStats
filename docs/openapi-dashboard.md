@@ -21,10 +21,19 @@ unassigned callers remain visible as uncertainty rather than being added to a mo
 counts. Source links use the recorded input revision and line. Invalid filters or artifacts offer
 recovery controls instead of displaying misleading totals.
 
-Overview compares known operation coverage and detected production call sites in separate charts.
-Remaining work is grouped into expandable evidence records; categories can overlap and are not an
-estimated task count. Shared limitations appear separately and still constrain module readiness.
-Detailed measurement reasons, percentage eligibility and provenance are available in Evidence.
+**Web client progress** divides endpoints with generated calls and no matched handwritten
+calls by all endpoints with a matched production web call. Count each method and path once.
+Mixed use stays in the handwritten group. The adjacent links open the exact endpoint sets,
+including those outside the denominator. The share is unavailable if the relevant counts
+are unavailable or there are no matched endpoints. Changes to static matching or new
+feature work can move the share even when nobody switched a caller. Runtime adoption
+and protection still require separate evidence.
+
+**Scope & sources** compares operation coverage with production call sites.
+**Modules** lets you sort the backlog by owner. **Next steps** contains both a single
+recommended action per handwritten endpoint and broader evidence records. The latter can
+overlap. Shared limitations still constrain module readiness. **Evidence** gives the
+measurement reasons, percentage eligibility and provenance.
 
 ### Choosing the population
 
@@ -58,6 +67,24 @@ concrete calls already counted. Each record belongs to one group. These are inve
 records and cannot be added to the number of HTTP requests or remaining edits. The
 Callers view also filters independently by the number of candidate operations.
 
+### Tracing unresolved callers
+
+In **Callers**, select **Unresolved production**. Each record gets one review category.
+For a branching function, the collector records each terminal source location and its
+transport only when every terminal request resolves to one known operation. The outer
+function can select one branch or invoke several. Its record stays unresolved.
+For an unbound URL, a second pass can expand one private synchronous single-return method
+on the same class with positional arguments. A single matching method and route produces
+a suggestion linked to the helper. Runtime arguments may differ. The other categories
+separate competing routes, unmatched requests, traces with no terminal call, and remaining
+indirect dispatch.
+
+Follow **possible matches** to see unique endpoints without confirmed use that have
+review evidence. Unassigned callers remain shared even when a suggestion points into
+a module. These optional annotations leave the primary classification, analyzer series
+and readiness gates unchanged. Older snapshots have no such annotations. Their absence
+cannot establish that all matches have been found.
+
 ### Reading the burndown
 
 Start with **Operations with handwritten calls**. A method and path with one or more
@@ -79,7 +106,12 @@ call is an analysis gap, and a zero backlog alone cannot establish completion.
   scope changes, deletions and changes in static matching can also cause exits.
   Inspect the largest change through the linked source comparison, which can span
   several commits. The expandable table gives keyboard access to each snapshot.
-- **Starting cohort** follows the exact set of handwritten identities in the baseline.
+- **Weekly changes** counts entries, exits with generated calls and all other exits
+  at the observation recording each change, grouped by Monday UTC. The net equals
+  entries minus both exit groups. A week can be partial. Weeks without an observation
+  are omitted. Select a row to compare the preceding snapshot with the last one in
+  that week. Changes within the week can cancel in the endpoint comparison.
+- **What happened to the original backlog?** follows the exact set of handwritten identities in the baseline.
   At each observation the dashed line counts the intersection with the current backlog.
   At the end, every starting identity is still handwritten, shows generated use without
   a handwritten match, has lost positive evidence, moved outside the selected ownership
@@ -95,11 +127,20 @@ call is an analysis gap, and a zero backlog alone cannot establish completion.
 
 **Where to start** groups the observed backlog by the next investigation. Operations
 with a known contract and generated transport are candidates for client changes.
-Review intentional exclusions and DTO eligibility before adding a missing contract.
-Use the owner links or search for a path, then open an operation to check its callers
-and generated methods. The module table sorts by this same backlog. The summary
-tiles link to endpoints and caller filters. In Callers, separate unresolved sites with
-no candidate from those with several candidates to investigate matching failures.
+Compare parameters, headers, errors and response types before switching callers.
+For a missing contract the collector reads the literal application package list in
+the pinned Gradle configuration, separate from the agent group. Path exclusions
+take precedence. A package matches itself and its subpackages. If all handler packages
+are outside the scan, review eligibility before expanding it. For routes already
+inside, inspect profiles, hidden handlers and pruning. Mixed or unknown packages,
+unsupported configuration and older snapshots retain the general contract review.
+These are investigation priorities. They do not prove why a route was omitted.
+
+Filter by group and search across paths, owners, Java handlers, client files and methods.
+Mixed use sorts first, then larger caller counts. The JSON download includes every
+filtered result with revision and source links, including results beyond the visible
+page. Share a selection with `/#/openapi?view=next&action=replace` or
+`/#/openapi?view=callers&caller=helper`. Pin a snapshot for a reproducible view.
 
 The chart metric, window and caller filter can be shared, for example
 `/#/openapi?module=assessment&metric=manual&days=28` and

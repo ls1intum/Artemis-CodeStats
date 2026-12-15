@@ -3,12 +3,21 @@ import assert from 'node:assert/strict'
 import { openApiFixture } from '../../../tests/fixtures/openapi'
 import {
   compareCohort,
+  countAxis,
   clientStep,
   historyBuilder,
   seriesFor,
   windowStats,
+  weeklyMovement,
 } from './history'
 import type { Manifest } from './model'
+
+test('count axis uses whole, evenly spaced labels for the backlog, flat and zero-based views', () => {
+  assert.deepEqual(countAxis(624, 785, false).ticks, [600, 650, 700, 750, 800])
+  assert.deepEqual(countAxis(705, 705, false).ticks, [704, 705, 706])
+  assert.deepEqual(countAxis(0, 0, false).ticks, [0, 1])
+  assert.deepEqual(countAxis(624, 785, true).ticks, [0, 200, 400, 600, 800])
+})
 
 function entry(day: number, analyzerVersion = 'v1') {
   return {
@@ -213,4 +222,28 @@ test('source lines deduplicate consumers and are unavailable when the site popul
     snapshot.measurements.manualCallSites.value = 2
   add(3, snapshot)
   assert.equal(series(3)[2].lines, 1)
+})
+
+test('weekly activity counts each transition once and omits weeks with no observations', () => {
+  const { add, series } = history()
+  const snapshot = openApiFixture()
+  add(1, snapshot)
+  const [a, b] = snapshot.operations
+  const mixed = a.adoption
+  a.adoption = b.adoption
+  add(2, snapshot)
+  a.adoption = mixed
+  add(24, snapshot)
+  const points = series(24)
+  const rows = weeklyMovement(points)
+  assert.deepEqual(
+    rows.map((w) => [w.net, w.generated, w.entered]),
+    [
+      [-1, 1, 0],
+      [1, 0, 1],
+    ],
+  )
+  assert.equal(rows[1].start.commit, points[1].commit)
+  points[1].movement = null
+  assert.deepEqual(weeklyMovement(points), [])
 })

@@ -130,7 +130,7 @@ export function Work({
       <Readiness scope={scope} snapshot={snapshot} />
       <Section
         title="Next steps"
-        description="Grouped evidence records, not an estimated task count. Categories can concern the same operation or caller; follow source evidence before making changes."
+        description="These checks include server endpoints with no known web caller. One endpoint can appear in several groups. For handwritten web calls, open the work queue in Next steps."
       >
         <GroupedWork snapshot={snapshot} steps={attributed} />
       </Section>

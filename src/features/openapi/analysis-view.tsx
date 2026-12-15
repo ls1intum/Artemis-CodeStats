@@ -139,6 +139,7 @@ export function Analysis({
                           search={(previous) => ({
                             ...previous,
                             view: 'endpoints',
+                            usage: undefined,
                             operation: o.id,
                           })}
                         >
@@ -335,6 +336,7 @@ function ClientLines({
                     search={(previous) => ({
                       ...previous,
                       view: 'endpoints',
+                      usage: undefined,
                       operation: id,
                     })}
                   >
