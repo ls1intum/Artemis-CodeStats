@@ -129,7 +129,7 @@ export function Modules({
   activity: Activity
   onSelect: (id: string) => void
 }) {
-  const [sort, setSort] = useState<SortKey>('backlog')
+  const [sort, setSort] = useState<SortKey>('ready')
   const [descending, setDescending] = useState(true)
   const [query, setQuery] = useState('')
   const { group = 'all' } = useSearch({ from: '/openapi' })
@@ -158,7 +158,11 @@ export function Modules({
           (group === 'ready' ? r.ready : r.match.state === group)),
     )
     .sort((a, b) => {
-      const tie = a.id.localeCompare(b.id)
+      const nameOrder = a.id.localeCompare(b.id)
+      const tie =
+        sort === 'ready'
+          ? (b.backlog ?? -1) - (a.backlog ?? -1) || nameOrder
+          : nameOrder
       if (sort === 'id') return descending ? -tie : tie
       const left = a[sort],
         right = b[sort]
@@ -209,9 +213,9 @@ export function Modules({
       )}
       {!sorted.length && <p>No module matches this search.</p>}
       <div className="relative max-h-[42rem] overflow-auto">
-        <table className="w-full min-w-[970px] text-left text-sm">
+        <table className="w-full min-w-[1010px] text-left text-sm">
           <caption className="sr-only">OpenAPI module inventory</caption>
-          <thead className="sticky top-0 z-10 bg-slate-50 text-xs shadow-xs">
+          <thead className="sticky top-0 z-10 bg-slate-50 text-xs shadow-xs [overflow-wrap:normal]">
             <tr>
               {columns.map(([key, title]) => (
                 <th
@@ -234,14 +238,14 @@ export function Modules({
                   }
                 >
                   <button
-                    className="flex cursor-pointer items-center gap-1 py-1 text-left hover:text-blue-800"
+                    className="flex cursor-pointer items-center gap-1 py-1 text-left hover:text-blue-800 [overflow-wrap:normal]"
                     type="button"
                     onClick={() => {
                       setSort(key)
                       setDescending(key === sort ? !descending : key !== 'id')
                     }}
                   >
-                    {title}
+                    <span>{title}</span>
                     <span aria-hidden="true">
                       {key === sort ? (descending ? '↓' : '↑') : '↕'}
                     </span>
@@ -267,7 +271,7 @@ export function Modules({
                 <tr key={r.id} className="border-t">
                   <th
                     scope="row"
-                    className="sticky left-0 bg-card p-2 text-left font-medium"
+                    className="sticky left-0 w-44 max-w-44 bg-card p-2 text-left font-medium max-sm:w-32 max-sm:max-w-32"
                   >
                     <button
                       className="cursor-pointer text-blue-800 hover:underline"
@@ -278,7 +282,7 @@ export function Modules({
                     </button>
                     {recent?.source && (
                       <Link
-                        className="block text-xs font-normal text-muted-foreground hover:underline"
+                        className="mt-0.5 block text-xs font-normal text-muted-foreground hover:underline"
                         to="/openapi"
                         search={(p) => ({
                           ...p,

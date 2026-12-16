@@ -1259,7 +1259,30 @@ test('module comparison, contributor credit and reviewed source gaps share one s
   await page.getByLabel('Module group').selectOption('all')
   await expect(table.locator('tbody tr')).toHaveCount(42)
   await expect(table).not.toContainText('incomplete-analysis')
+  await expect(table.locator('tbody tr').first()).toContainText('assessment')
+  await expect(table.locator('tbody tr').nth(1)).toContainText('lecture')
+  for (const name of ['Change', 'Switchable']) {
+    const label = table.getByText(name, { exact: true })
+    expect(
+      await label.evaluate(
+        (el) =>
+          el.getBoundingClientRect().height <=
+          parseFloat(getComputedStyle(el).lineHeight) + 1,
+      ),
+    ).toBe(true)
+  }
   await page.screenshot({ path: testInfo.outputPath('migration-modules.png') })
+  await page.setViewportSize({ width: 375, height: 844 })
+  await table.getByRole('table').scrollIntoViewIfNeeded()
+  await page.screenshot({
+    path: testInfo.outputPath('migration-modules-mobile.png'),
+  })
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true)
+  await page.setViewportSize({ width: 1440, height: 1040 })
   await page.getByRole('tab', { name: 'Contributors' }).click()
   const credits = page.getByRole('region', { name: 'Migration contributors' })
   await expect(credits).toContainText('108 endpoint switches')
@@ -1281,6 +1304,16 @@ test('module comparison, contributor credit and reviewed source gaps share one s
   await expect(credits).toContainText('No comparable switches')
   await credits.getByRole('button', { name: 'All comparable' }).click()
   await page.setViewportSize({ width: 375, height: 844 })
+  await expect(credits).toContainText('108 endpoint switches')
+  await page.screenshot({
+    path: testInfo.outputPath('migration-contributors-mobile.png'),
+    fullPage: true,
+  })
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true)
   await page.getByRole('tab', { name: 'Scope & sources' }).click()
   const notes = page.getByRole('region', { name: 'Source review' })
   await notes.getByText('Tutorial group deregistration').click()

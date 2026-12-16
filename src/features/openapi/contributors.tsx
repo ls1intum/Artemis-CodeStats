@@ -56,7 +56,7 @@ function People({
     <ul
       className={
         compact
-          ? 'flex flex-wrap gap-x-4 gap-y-2'
+          ? 'grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2'
           : 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
       }
     >
@@ -80,7 +80,22 @@ function People({
               .toUpperCase()}
           </span>
           <div className="grid gap-0.5">
-            <span className="text-sm font-semibold">{person.name}</span>
+            {compact ? (
+              <Link
+                to="/openapi"
+                search={(p) => ({
+                  ...p,
+                  view: 'contributors',
+                  contributor: person.name,
+                  operation: undefined,
+                })}
+                className="text-sm font-semibold hover:text-blue-800 hover:underline"
+              >
+                {person.name}
+              </Link>
+            ) : (
+              <span className="text-sm font-semibold">{person.name}</span>
+            )}
             {!compact && (
               <>
                 <span className="text-xs font-medium text-teal-800">
