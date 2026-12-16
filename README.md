@@ -14,6 +14,12 @@ Select a server module and a revision, then choose the question you need to answ
 - **How far along are we?** The opening percentage counts matched web endpoints
   with generated calls and no detected handwritten calls. Mixed endpoints stay
   in the backlog. Follow the links to inspect the denominator and possible matches.
+- **Which modules need attention?** [Compare modules](https://ls1intum.github.io/Artemis-CodeStats/#/openapi?view=modules)
+  by generated share, handwritten backlog, net change and available replacements.
+  The overview map opens the same burndown for any module.
+- **Who helped?** [Contributors](https://ls1intum.github.io/Artemis-CodeStats/#/openapi?view=contributors)
+  connects switches and newly available methods to source changes and co-authors.
+  The selection follows the burndown period and server owner.
 - **How much work remains?** The burndown shows operations with handwritten production
   calls. Compare any two compatible snapshots. The dashed line follows the original
   set, while the solid line includes incoming work. Inspect the routes behind each

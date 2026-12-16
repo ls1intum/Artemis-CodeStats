@@ -35,6 +35,56 @@ recommended action per handwritten endpoint and broader evidence records. The la
 overlap. Shared limitations still constrain module readiness. **Evidence** gives the
 measurement reasons, percentage eligibility and provenance.
 
+### Comparing modules
+
+The overview groups server owners with measured, matched callers into generated only,
+both types and handwritten only. Both types includes a single mixed endpoint or
+different endpoints using different transports. Select a group to filter **Modules**.
+The map uses the same matched endpoint denominator as the headline. For example, a
+module showing 3 / 3 can still have other server endpoints without any matched caller.
+No matched scope includes areas without owned routes, measurements or confirmed usage.
+Use **No match** to inspect specific endpoints. Unknowns never turn into verified
+completion. The detailed table keeps missing contracts and source call counts distinct.
+
+**Change** compares the number of endpoints with handwritten calls at the two ends of
+the burndown period. A negative value can reflect a rename, deletion or a changed
+binding. A dash means that the same baseline or count is unavailable in this module.
+**Switchable** requires resolved ownership, a matching contract and a generated method.
+Select the count to inspect the candidates. Names link to the latest credited switch
+observed in that window. All dates in comparisons are UTC observation dates.
+
+### Recognizing contributors
+
+[Contributor collection](../report/openapi/recognition.ts) compares consecutive snapshots
+with the same repository, analyzer version and module mapping. It pairs an unchanged
+method, path and resolved owner with a prior handwritten production request. It records
+two kinds of events separately.
+
+- A **switch** requires a generated caller and no confirmed handwritten calls at the end.
+  A mixed endpoint can switch. Losing a route, moving it to a new owner or adding a new
+  generated-only route earns no switch.
+- An **enablement** requires a previously missing generated method becoming available
+  with a present contract. One generation run can publish methods across modules.
+  The same endpoint may later switch or switch in the same interval. Never add these
+  two series to compute progress.
+
+The collector follows the first-parent path between observations, up to 100 commits.
+It inspects the final client invocation on both sides of a switch, or the generated
+method declaration for an enablement. Only one commit may have touched the relevant
+files. That commit must have one parent, and a zero-context Git diff must also cover at
+least one corresponding line. An ambiguous change stays visible without a name. The
+collector reads author and co-author names, drops email addresses and known bot names,
+and shows the group together. Distinct people with identical Git display names can
+coincide. A person's count includes shared changes. Each event counts only once in the
+totals. These observations cannot measure work hours, responsibility for design or
+reviews, or contributions outside the recorded interval.
+
+The manifest binds each group to two snapshot digests. Verification rebuilds the
+groups from retained evidence and Git history. Comparisons require adjacent matching
+digests inside the selected window. Repeated switches count again after a return to
+handwritten use. The comparison window is shared by the burndown, modules and
+contributors. Use a snapshot URL to reproduce a particular endpoint list.
+
 ### Choosing the population
 
 **Scope & sources** separates the known server inventory into four disjoint groups.
@@ -84,6 +134,17 @@ review evidence. Unassigned callers remain shared even when a suggestion points 
 a module. These optional annotations leave the primary classification, analyzer series
 and readiness gates unchanged. Older snapshots have no such annotations. Their absence
 cannot establish that all matches have been found.
+
+**Source review** in **Scope & sources** explains individual patterns with links to
+current evidence. Notes about a particular implementation require a matching source
+file digest recorded by the collector, plus the relevant diagnostic, helper or terminal
+line and route checks. A file edit drops its annotation until the source is reviewed
+again. The presentation assessment note instead checks the exact handler, missing
+contract and transport, application scan and handwritten use for each route. No note
+changes a migration count, grants an exception or relaxes readiness. Older snapshots
+may have no notes. In **Callers**, repeated unresolved traces are grouped by their
+last recorded file and line. A shared callback can have many callers while the actual
+requests already have bindings.
 
 ### Reading the burndown
 

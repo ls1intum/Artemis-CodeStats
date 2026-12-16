@@ -11,13 +11,13 @@ import {
 import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react'
 import { ChartContainer, ChartTooltip } from '@/components/ui/chart'
 import { day, dayTime, number } from '../migrations/format'
-import raw from '@/generated/openapi-history.json?raw'
+import { archive } from './period'
+import { selectedPeriod } from './comparison'
 import {
   compareCohort,
   countAxis,
   seriesFor,
   windowStats,
-  type Archive,
   type Metric,
   type Point,
 } from './history'
@@ -26,7 +26,7 @@ import { Cohort } from './cohort'
 import type { Manifest } from './model'
 
 // Only the digest-keyed summary travels with this lazy route. Full evidence loads on selection.
-const archive: Archive = JSON.parse(raw)
+
 const metrics = {
   operations: [
     'Operations with handwritten calls',
@@ -96,15 +96,8 @@ export function Burndown({
         same analyzer.
       </p>
     )
-  const from = baseline
-    ? series.slice(0, -1).findIndex((p) => p.commit === baseline)
-    : -1
-  const custom = from >= 0
-  const { points, first, last, delta, movement } = windowStats(
-    custom ? series.slice(from) : series,
-    metric,
-    custom ? Infinity : days,
-  )
+  const { custom, points } = selectedPeriod(series, baseline, days)
+  const { first, last, delta, movement } = windowStats(points, metric, Infinity)
   const comparison = metric === 'operations' ? compareCohort(points) : null
   const start = points[0]
   const end = points.at(-1)!

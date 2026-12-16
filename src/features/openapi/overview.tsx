@@ -1,5 +1,4 @@
 import { Link } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
 import {
   Bar,
   BarChart,
@@ -16,14 +15,11 @@ import {
   ChartTooltipContent,
 } from '@/components/ui/chart'
 import type { ModuleAssessment, Snapshot } from './model'
-import { Evidence, Section, State } from './presentation'
+import { Evidence, Section } from './presentation'
 import {
   coverageRows,
-  moduleRows,
   productionRows,
   partitionWork,
-  sortModules,
-  type ModuleSort,
   type ReportScope,
 } from './summary'
 
@@ -35,7 +31,9 @@ const count = (value: Snapshot['measurements']['uniqueOperations']) =>
 const percentage = (value: Snapshot['measurements']['productionAdoption']) =>
   value.state === 'eligible'
     ? `${Math.round((value.numerator / value.denominator) * 100)}% (${number(value.numerator)}/${number(value.denominator)})`
-    : value.state
+    : value.state === 'incomplete-analysis'
+      ? 'Cannot confirm full coverage'
+      : value.state
 
 export function SnapshotSummary({
   snapshot,
@@ -373,248 +371,6 @@ export function Overview({
   )
 }
 
-export function Modules({
-  snapshot,
-  modules,
-  onSelect,
-}: {
-  snapshot: Snapshot
-  modules: ModuleAssessment[]
-  onSelect: (id: string) => void
-}) {
-  const [sort, setSort] = useState<ModuleSort>('backlog')
-  const [descending, setDescending] = useState(true)
-  const rows = useMemo(() => moduleRows(snapshot, modules), [snapshot, modules])
-  const [query, setQuery] = useState('')
-  const sorted = sortModules(
-    rows.filter((r) =>
-      r.module.id.toLowerCase().includes(query.trim().toLowerCase()),
-    ),
-    sort,
-    descending,
-  )
-  const headers: [ModuleSort, string][] = [
-    ['id', 'Module'],
-    ['operations', 'Unique operations'],
-    ['missing', 'Specification'],
-    ['manual', 'Production calls'],
-  ]
-  const sortable = (key: ModuleSort, title: string) => (
-    <th
-      scope="col"
-      className="p-2"
-      aria-sort={
-        sort === key ? (descending ? 'descending' : 'ascending') : 'none'
-      }
-    >
-      <Button
-        variant="ghost"
-        className="relative h-auto px-0 py-1 text-left"
-        onClick={() => {
-          setSort(key)
-          setDescending(sort === key ? !descending : key !== 'id')
-        }}
-      >
-        {title}
-        <span aria-hidden="true" className="text-muted-foreground">
-          {sort === key ? (descending ? '↓' : '↑') : '↕'}
-        </span>
-        {key === 'missing' && (
-          <span className="sr-only">
-            : sort by missing specification operations
-          </span>
-        )}
-        {key === 'manual' && (
-          <span className="sr-only">: sort by handwritten calls</span>
-        )}
-      </Button>
-    </th>
-  )
-  return (
-    <Section
-      title="All module assessments"
-      description="Backlog bars show the share of each module’s known endpoints with handwritten callers. Select a module to inspect it or open its work queue."
-    >
-      {modules.length > 1 && (
-        <input
-          type="search"
-          aria-label="Filter modules"
-          className="h-10 w-full rounded-md border px-3 text-sm sm:w-80"
-          placeholder="Find a server module"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-      )}
-      {sorted.length === 0 && <p>No module matches this search.</p>}
-      <div className="relative max-h-[34rem] overflow-auto">
-        <table className="w-full min-w-[900px] text-left text-sm">
-          <caption className="sr-only">OpenAPI module inventory</caption>
-          <thead className="sticky top-0 z-10 bg-card shadow-sm">
-            <tr>
-              {sortable(...headers[0])}
-              {sortable('backlog', 'Backlog')}
-              {sortable(...headers[1])}
-              {sortable(...headers[2])}
-              <th scope="col" className="p-2">
-                Generated transport
-              </th>
-              {sortable(...headers[3])}
-              <th scope="col" className="p-2">
-                Assessment
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {sorted.map((row) => (
-              <tr key={row.module.id} className="border-t align-top">
-                <td className="sticky left-0 bg-card p-2">
-                  <Button
-                    variant="link"
-                    className="h-auto px-0 py-1"
-                    onClick={() => onSelect(row.module.id)}
-                  >
-                    {row.module.id}
-                  </Button>
-                  {row.backlog !== undefined && row.backlog > 0 && (
-                    <Link
-                      className="block text-xs font-medium text-blue-800 hover:underline"
-                      to="/openapi"
-                      search={(p) => ({
-                        ...p,
-                        module: row.module.id,
-                        operation: undefined,
-                        view: 'next',
-                        q: undefined,
-                        batch: undefined,
-                        action: undefined,
-                      })}
-                    >
-                      Open work →
-                    </Link>
-                  )}
-                </td>
-                <td className="p-2 tabular-nums">
-                  {row.backlog === undefined ? (
-                    '—'
-                  ) : (
-                    <>
-                      <strong>{number(row.backlog)}</strong>
-                      {row.operations !== undefined && row.operations > 0 && (
-                        <div
-                          className="mt-1 h-1.5 w-20 overflow-hidden rounded-full bg-muted"
-                          title="Share of inventoried endpoints with handwritten calls"
-                        >
-                          <div
-                            className="h-full bg-blue-600"
-                            style={{
-                              width: (row.backlog / row.operations) * 100 + '%',
-                            }}
-                          />
-                        </div>
-                      )}
-                      {!!row.replaceable && (
-                        <p className="text-xs font-medium text-teal-800 dark:text-teal-300">
-                          {number(row.replaceable)} with transport
-                        </p>
-                      )}
-                    </>
-                  )}
-                </td>
-                <td className="p-2 tabular-nums">
-                  {count(row.module.measurements.uniqueOperations)}
-                </td>
-                {row.coverage.map((coverage, index) => (
-                  <td key={coverage.name} className="p-2">
-                    {row.module.inventory.state === 'no-rest' ? (
-                      <span>No owned REST</span>
-                    ) : row.operations === undefined ? (
-                      <State
-                        value={row.module.measurements.uniqueOperations.state}
-                      />
-                    ) : (
-                      <>
-                        <p className="tabular-nums">
-                          {number(coverage.available)}{' '}
-                          {index ? 'available' : 'present'} ·{' '}
-                          {number(coverage.missing)} missing
-                        </p>
-                        {(coverage.ambiguous > 0 ||
-                          coverage.unassessed > 0) && (
-                          <p className="text-xs text-muted-foreground">
-                            {coverage.ambiguous > 0 &&
-                              `${number(coverage.ambiguous)} ambiguous`}
-                            {coverage.ambiguous > 0 &&
-                              coverage.unassessed > 0 &&
-                              ' · '}
-                            {coverage.unassessed > 0 &&
-                              `${number(coverage.unassessed)} unassessed`}
-                          </p>
-                        )}
-                        {(index
-                          ? row.module.measurements.generatedTransportCoverage
-                          : row.module.measurements.specificationCoverage
-                        ).state === 'eligible' && (
-                          <p className="text-xs">
-                            {percentage(
-                              index
-                                ? row.module.measurements
-                                    .generatedTransportCoverage
-                                : row.module.measurements.specificationCoverage,
-                            )}
-                          </p>
-                        )}
-                      </>
-                    )}
-                  </td>
-                ))}
-                <td className="p-2">
-                  <dl className="grid gap-1 text-xs">
-                    {productionRows(row.module.measurements).map((call) => (
-                      <div
-                        key={call.key}
-                        className="flex justify-between gap-3"
-                      >
-                        <dt>{call.name}</dt>
-                        <dd className="tabular-nums">
-                          {count(call.measurement)}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-                  {row.mixed > 0 && (
-                    <p className="mt-1 text-xs font-medium">
-                      {number(row.mixed)} mixed{' '}
-                      {row.mixed === 1 ? 'operation' : 'operations'}
-                    </p>
-                  )}
-                </td>
-                <td className="p-2">
-                  <State value={row.module.inventory.state} />
-                  {row.module.inventory.state === 'inventoried' &&
-                    row.module.inventory.completeness !== 'complete' && (
-                      <p className="text-xs">Partial inventory</p>
-                    )}
-                  <p className="mt-1 text-xs">
-                    Migration: {row.readiness?.migration ?? 'unassessed'}
-                  </p>
-                  <p className="text-xs">
-                    Protection: {row.readiness?.protection ?? 'unknown'}
-                  </p>
-                  {row.sharedWarning && (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Shared uncertainty applies
-                    </p>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </Section>
-  )
-}
-
 export function MeasurementDetails({
   snapshot,
   module,
@@ -627,7 +383,7 @@ export function MeasurementDetails({
     <>
       <Section
         title="Percentage eligibility"
-        description="Percentages require complete analysis and a complete unique-operation denominator. Detected calls and compilation do not establish runtime migration."
+        description="The overview describes endpoints with matched calls. A claim about all web endpoints also requires complete ownership, caller and scope evidence."
       >
         <div className="grid gap-4 md:grid-cols-3">
           {[

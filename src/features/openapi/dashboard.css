@@ -98,7 +98,9 @@
   }
   .api-dashboard [data-slot='tabs-trigger'] {
     padding: 0.5rem;
-    font-size: 0.81rem;
+    font-size: 0.78rem;
+    min-width: 0;
+    padding-inline: 0.1rem;
   }
   .api-dashboard [data-slot='tabs-list'] {
     display: grid;
