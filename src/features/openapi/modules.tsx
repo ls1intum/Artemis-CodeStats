@@ -32,7 +32,7 @@ function Meter({ row }: { row: Comparison[number] }) {
     return <span className="text-muted-foreground">—</span>
   return (
     <div className="grid gap-1">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
         <strong className={row.generated ? 'text-teal-800' : ''}>
           {percent(row.generated, row.matched)}
         </strong>
@@ -130,6 +130,9 @@ export function Modules({
   onSelect: (id: string) => void
 }) {
   const [sort, setSort] = useState<SortKey>('ready')
+  const [metric, setMetric] = useState<SortKey>('share')
+  const column = (key: SortKey) =>
+    key === 'id' || key === metric ? 'p-2' : 'hidden p-2 sm:table-cell'
   const [descending, setDescending] = useState(true)
   const [query, setQuery] = useState('')
   const { group = 'all' } = useSearch({ from: '/openapi' })
@@ -211,9 +214,28 @@ export function Modules({
           </span>
         </div>
       )}
+      <label className="flex items-center justify-between gap-2 text-sm sm:hidden">
+        Compare by
+        <select
+          className="h-10 min-w-0 rounded-md border bg-background px-2"
+          value={metric}
+          onChange={(event) => {
+            const key = event.target.value as SortKey
+            setMetric(key)
+            setSort(key)
+            setDescending(true)
+          }}
+        >
+          {columns.slice(1).map(([key, title]) => (
+            <option key={key} value={key}>
+              {title}
+            </option>
+          ))}
+        </select>
+      </label>
       {!sorted.length && <p>No module matches this search.</p>}
       <div className="relative max-h-[42rem] overflow-auto">
-        <table className="w-full min-w-[1010px] text-left text-sm">
+        <table className="w-full table-fixed text-left text-sm sm:min-w-[1010px] sm:table-auto">
           <caption className="sr-only">OpenAPI module inventory</caption>
           <thead className="sticky top-0 z-10 bg-slate-50 text-xs shadow-xs [overflow-wrap:normal]">
             <tr>
@@ -229,11 +251,12 @@ export function Modules({
                       : 'none'
                   }
                   className={
-                    'p-2 ' +
+                    column(key) +
+                    ' ' +
                     (key === 'id'
-                      ? 'sticky left-0 bg-slate-50'
+                      ? 'sticky left-0 bg-slate-50 max-sm:w-[45%]'
                       : key === 'share'
-                        ? 'min-w-40'
+                        ? 'sm:min-w-40'
                         : '')
                   }
                 >
@@ -241,6 +264,7 @@ export function Modules({
                     className="flex cursor-pointer items-center gap-1 py-1 text-left hover:text-blue-800 [overflow-wrap:normal]"
                     type="button"
                     onClick={() => {
+                      if (key !== 'id') setMetric(key)
                       setSort(key)
                       setDescending(key === sort ? !descending : key !== 'id')
                     }}
@@ -271,7 +295,7 @@ export function Modules({
                 <tr key={r.id} className="border-t">
                   <th
                     scope="row"
-                    className="sticky left-0 w-44 max-w-44 bg-card p-2 text-left font-medium max-sm:w-32 max-sm:max-w-32"
+                    className="sticky left-0 w-44 max-w-44 bg-card p-2 text-left font-medium max-sm:w-auto max-sm:max-w-none"
                   >
                     <button
                       className="cursor-pointer text-blue-800 hover:underline"
@@ -302,10 +326,10 @@ export function Modules({
                       </span>
                     )}
                   </th>
-                  <td className="p-2">
+                  <td className={column('share')}>
                     <Meter row={r.match} />
                   </td>
-                  <td className="p-2">
+                  <td className={column('backlog')}>
                     {r.backlog ? (
                       <Link
                         className="font-semibold text-blue-800 underline"
@@ -335,7 +359,8 @@ export function Modules({
                   </td>
                   <td
                     className={
-                      'p-2 font-medium ' +
+                      column('delta') +
+                      ' font-medium ' +
                       (r.delta && r.delta < 0
                         ? 'text-teal-800'
                         : r.delta
@@ -347,7 +372,7 @@ export function Modules({
                       ? '—'
                       : (r.delta > 0 ? '+' : '') + number(r.delta)}
                   </td>
-                  <td className="p-2">
+                  <td className={column('ready')}>
                     {r.ready ? (
                       <Link
                         className="rounded-md bg-blue-50 px-2 py-1 font-semibold text-blue-800 underline"
@@ -369,7 +394,7 @@ export function Modules({
                       (r.ready ?? '—')
                     )}
                   </td>
-                  <td className="p-2">
+                  <td className={column('other')}>
                     {r.other ? (
                       <Link
                         className="text-blue-800 underline"
@@ -389,9 +414,11 @@ export function Modules({
                       (r.other ?? '—')
                     )}
                   </td>
-                  <td className="p-2">{r.operations ?? '—'}</td>
-                  <td className="p-2">{r.missing ?? '—'}</td>
-                  <td className="p-2">{r.manual ?? '—'}</td>
+                  <td className={column('operations')}>
+                    {r.operations ?? '—'}
+                  </td>
+                  <td className={column('missing')}>{r.missing ?? '—'}</td>
+                  <td className={column('manual')}>{r.manual ?? '—'}</td>
                 </tr>
               )
             })}

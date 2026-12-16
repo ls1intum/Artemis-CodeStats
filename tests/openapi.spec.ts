@@ -1262,7 +1262,7 @@ test('module comparison, contributor credit and reviewed source gaps share one s
   await expect(table.locator('tbody tr').first()).toContainText('assessment')
   await expect(table.locator('tbody tr').nth(1)).toContainText('lecture')
   for (const name of ['Change', 'Switchable']) {
-    const label = table.getByText(name, { exact: true })
+    const label = table.locator('thead').getByText(name, { exact: true })
     expect(
       await label.evaluate(
         (el) =>
@@ -1273,10 +1273,25 @@ test('module comparison, contributor credit and reviewed source gaps share one s
   }
   await page.screenshot({ path: testInfo.outputPath('migration-modules.png') })
   await page.setViewportSize({ width: 375, height: 844 })
-  await table.getByRole('table').scrollIntoViewIfNeeded()
+  const metric = table.getByRole('combobox', { name: 'Compare by' })
+  await expect(metric).toHaveValue('share')
+  await expect(table.getByRole('columnheader')).toHaveCount(2)
+  await metric.evaluate((el) => el.scrollIntoView({ block: 'start' }))
   await page.screenshot({
     path: testInfo.outputPath('migration-modules-mobile.png'),
   })
+  for (const key of ['ready', 'delta', 'missing', 'share']) {
+    await metric.selectOption(key)
+    await expect(table.getByRole('columnheader')).toHaveCount(2)
+    expect(
+      await table
+        .getByRole('table')
+        .evaluate(
+          (el) =>
+            el.parentElement!.scrollWidth <= el.parentElement!.clientWidth,
+        ),
+    ).toBe(true)
+  }
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
