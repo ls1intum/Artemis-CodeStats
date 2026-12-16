@@ -618,6 +618,7 @@ export const snapshotSchema = z
   .object({
     schemaVersion: z.literal(schemaVersion),
     provenance: provenanceSchema,
+    reviewedSources: z.array(relativePath).optional(),
     applicationScan: z
       .object({
         packages: z
@@ -1392,6 +1393,23 @@ export const manifestSchema = z
   .object({
     schemaVersion: z.literal(schemaVersion),
     generatedAt: date,
+    recognition: z
+      .array(
+        z
+          .object({
+            from: hash,
+            to: hash,
+            moduleId: text,
+            kind: z.enum(['switch', 'enable']),
+            operationIds: ids.min(1),
+            source: z
+              .object({ commit, people: z.array(text).min(1), title: text })
+              .strict()
+              .optional(),
+          })
+          .strict(),
+      )
+      .optional(),
     snapshots: z
       .array(
         z

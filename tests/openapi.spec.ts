@@ -369,7 +369,7 @@ for (const expected of acceptance.cases)
     ).toContainText('Partial static observations')
     await page.getByRole('tab', { name: 'Evidence', exact: true }).click()
     await expect(section(page, 'Percentage eligibility')).toContainText(
-      'incomplete-analysis',
+      'Cannot confirm full coverage',
     )
     await expect(section(page, 'Revision and provenance')).toContainText(
       'unknown',
@@ -892,7 +892,7 @@ test('refreshed pinned report clears Java parsing gaps and keeps unresolved adop
   const eligibility = section(page, 'Percentage eligibility')
   await expect(
     eligibility.getByText('Production adoption', { exact: true }).locator('..'),
-  ).toContainText('incomplete-analysis')
+  ).toContainText('Cannot confirm full coverage')
   await expect(eligibility).toContainText(
     'Applicable unresolved source analysis',
   )
@@ -1225,6 +1225,127 @@ test('overview leads into shareable work groups, source evidence and the unresol
   await expect(
     page.getByText('Possible route from a private URL builder').first(),
   ).toBeVisible()
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true)
+})
+
+test('module comparison, contributor credit and reviewed source gaps share one snapshot and period', async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(60_000)
+  const rev = 'b8e4129e818b6c4a24e193f44522b255e9ffbc21'
+  await page.setViewportSize({ width: 1440, height: 1040 })
+  await page.goto('./#/openapi?snapshot=' + rev)
+  await loaded(page)
+  const map = page.getByRole('region', { name: 'Progress by module' })
+  await expect(map.getByRole('link')).toHaveCount(31)
+  const summary = page.getByRole('region', { name: 'Module overview' })
+  await expect(summary).toContainText('30 modules with matched calls')
+  await expect(
+    page.getByRole('region', { name: 'Contributor highlights' }),
+  ).toContainText('Maximilian Anzinger')
+  await page.screenshot({
+    path: testInfo.outputPath('migration-overview.png'),
+    fullPage: true,
+  })
+  await summary.getByRole('link', { name: /Both types/ }).click()
+  const table = section(page, 'All module assessments')
+  await expect(table.locator('tbody tr')).toHaveCount(2)
+  await expect(table).toContainText('assessment')
+  await expect(table).toContainText('lecture')
+  await page.getByLabel('Module group').selectOption('all')
+  await expect(table.locator('tbody tr')).toHaveCount(42)
+  await expect(table).not.toContainText('incomplete-analysis')
+  await expect(table.locator('tbody tr').first()).toContainText('assessment')
+  await expect(table.locator('tbody tr').nth(1)).toContainText('lecture')
+  for (const name of ['Change', 'Switchable']) {
+    const label = table.locator('thead').getByText(name, { exact: true })
+    expect(
+      await label.evaluate(
+        (el) =>
+          el.getBoundingClientRect().height <=
+          parseFloat(getComputedStyle(el).lineHeight) + 1,
+      ),
+    ).toBe(true)
+  }
+  await page.screenshot({ path: testInfo.outputPath('migration-modules.png') })
+  await page.setViewportSize({ width: 375, height: 844 })
+  const metric = table.getByRole('combobox', { name: 'Compare by' })
+  await expect(metric).toHaveValue('share')
+  await expect(table.getByRole('columnheader')).toHaveCount(2)
+  await metric.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+  await page.screenshot({
+    path: testInfo.outputPath('migration-modules-mobile.png'),
+  })
+  for (const key of ['ready', 'delta', 'missing', 'share']) {
+    await metric.selectOption(key)
+    await expect(table.getByRole('columnheader')).toHaveCount(2)
+    expect(
+      await table
+        .getByRole('table')
+        .evaluate(
+          (el) =>
+            el.parentElement!.scrollWidth <= el.parentElement!.clientWidth,
+        ),
+    ).toBe(true)
+  }
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true)
+  await page.setViewportSize({ width: 1440, height: 1040 })
+  await page.getByRole('tab', { name: 'Contributors' }).click()
+  const credits = page.getByRole('region', { name: 'Migration contributors' })
+  await expect(credits).toContainText('108 endpoint switches')
+  await expect(credits).toContainText('139 endpoints enabled')
+  await expect(
+    credits.getByRole('link', { name: '#14541' }).first(),
+  ).toHaveAttribute('href', /Artemis\/pull\/14541$/)
+  await page.screenshot({
+    path: testInfo.outputPath('migration-contributors.png'),
+  })
+  await page.getByLabel('Filter contributions').selectOption('Nihad Uddin')
+  await page.reload()
+  await loaded(page)
+  await expect(page.getByLabel('Filter contributions')).toHaveValue(
+    'Nihad Uddin',
+  )
+  await expect(credits.getByRole('link', { name: '#14541' })).toHaveCount(0)
+  await credits.getByRole('button', { name: '7 days', exact: true }).click()
+  await expect(credits).toContainText('No comparable switches')
+  await credits.getByRole('button', { name: 'All comparable' }).click()
+  await page.setViewportSize({ width: 375, height: 844 })
+  await expect(credits).toContainText('108 endpoint switches')
+  await page.screenshot({
+    path: testInfo.outputPath('migration-contributors-mobile.png'),
+    fullPage: true,
+  })
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true)
+  await page.getByRole('tab', { name: 'Scope & sources' }).click()
+  const notes = page.getByRole('region', { name: 'Source review' })
+  await notes.getByText('Tutorial group deregistration').click()
+  await expect(
+    notes.getByRole('link', { name: /TutorialGroupResource.java/ }),
+  ).toHaveAttribute('href', new RegExp('/blob/' + rev + '/'))
+  await page.getByRole('tab', { name: 'Callers' }).click()
+  await page.getByLabel('Caller records').selectOption('unresolved')
+  await expect(
+    page.getByRole('region', { name: 'Shared source lines' }),
+  ).toContainText('997 traces reach 337 distinct source lines')
+  await page.getByRole('tab', { name: 'Overview' }).click()
+  await expect(map).toBeVisible()
+  await page.screenshot({
+    path: testInfo.outputPath('migration-map-mobile.png'),
+    fullPage: true,
+  })
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,

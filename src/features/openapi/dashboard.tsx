@@ -17,24 +17,25 @@ import { issueIds, issueType, issues, workPlan } from './plan'
 import { BookOpen, GitCommitHorizontal } from 'lucide-react'
 import './dashboard.css'
 import { Backlog } from './backlog'
-import { chronological } from './history'
+import { chronological, seriesFor } from './history'
+import { archive } from './period'
+import { activity, moduleComparison, selectedPeriod } from './comparison'
+import { Contributors, Highlights, Period } from './contributors'
+import { ModuleMap, Modules } from './modules'
+import { SourceReviews, TraceSummary } from './source-reviews'
 import { callSiteBucket } from './model'
 import { scopeReport } from './scope'
 import { CallerList, Section } from './presentation'
-import {
-  MeasurementDetails,
-  Modules,
-  Overview,
-  SnapshotSummary,
-} from './overview'
+import { MeasurementDetails, Overview, SnapshotSummary } from './overview'
 import { SharedWork, Work } from './work'
 import { partitionWork } from './summary'
 import { Endpoints, EvidenceView, ModuleDetail, Provenance } from './views'
 
 const views = [
   'overview',
-  'next',
   'modules',
+  'contributors',
+  'next',
   'endpoints',
   'callers',
   'analysis',
@@ -44,6 +45,7 @@ const labels = {
   overview: 'Overview',
   analysis: 'Scope & sources',
   modules: 'Modules',
+  contributors: 'Contributors',
   endpoints: 'Endpoints',
   callers: 'Callers',
   next: 'Next steps',
@@ -70,6 +72,24 @@ export function OpenApiDashboard() {
   const plan = useMemo(
     () => workPlan(scope, snapshot.applicationScan),
     [scope, snapshot],
+  )
+  const commit = snapshot.provenance.artemisCommit
+  const points = useMemo(
+    () =>
+      selectedPeriod(
+        seriesFor(archive, manifest, commit, module?.id),
+        search.baseline,
+        search.days,
+      ).points,
+    [manifest, commit, module, search.baseline, search.days],
+  )
+  const credits = useMemo(
+    () => activity(manifest, points, module?.id),
+    [manifest, points, module],
+  )
+  const comparison = useMemo(
+    () => moduleComparison(snapshot, manifest, archive, points),
+    [manifest, snapshot, points],
   )
   const operation = scope.operations.find(
     (operation) => operation.id === search.operation,
@@ -152,6 +172,8 @@ export function OpenApiDashboard() {
               onChange={(event) =>
                 update({
                   module: event.target.value || undefined,
+                  group: undefined,
+                  contributor: undefined,
                   action: undefined,
                   batch: undefined,
                   q: undefined,
@@ -253,6 +275,8 @@ export function OpenApiDashboard() {
                 search={(previous) => ({
                   ...previous,
                   module: undefined,
+                  group: undefined,
+                  contributor: undefined,
                   operation: undefined,
                 })}
                 className="underline"
@@ -296,7 +320,7 @@ export function OpenApiDashboard() {
                 </span>
               </a>
             </div>
-            {view !== 'overview' && (
+            {view !== 'overview' && view !== 'contributors' && (
               <SnapshotSummary
                 snapshot={snapshot}
                 scope={scope}
@@ -311,6 +335,11 @@ export function OpenApiDashboard() {
               {module?.inventory.state !== 'no-rest' && (
                 <>
                   <Progress scope={scope} snapshot={snapshot} plan={plan} />
+                  <Highlights
+                    rows={comparison}
+                    data={credits}
+                    scoped={!!module}
+                  />
                   <Burndown
                     manifest={manifest}
                     repositoryUrl={snapshot.provenance.repositoryUrl}
@@ -320,7 +349,8 @@ export function OpenApiDashboard() {
                       update({ snapshot, operation: undefined })
                     }
                   />
-                  <Priorities plan={plan} />
+                  {!module && <ModuleMap rows={comparison} />}
+                  {module && <Priorities plan={plan} />}
                 </>
               )}
               {module && <ModuleDetail module={module} snapshot={snapshot} />}
@@ -331,7 +361,15 @@ export function OpenApiDashboard() {
                 onEvidence={() => update({ view: 'evidence' })}
               />
             </TabsContent>
+            <TabsContent value="contributors" className="grid gap-5">
+              <Contributors
+                data={credits}
+                points={points}
+                repositoryUrl={snapshot.provenance.repositoryUrl}
+              />
+            </TabsContent>
             <TabsContent value="analysis" className="grid min-w-0 gap-5">
+              <SourceReviews snapshot={snapshot} moduleId={module?.id} />
               <Analysis
                 key={snapshot.provenance.artemisCommit + module?.id}
                 scope={scope}
@@ -341,12 +379,17 @@ export function OpenApiDashboard() {
             </TabsContent>
             <TabsContent value="modules" className="grid gap-6">
               {module && <ModuleDetail module={module} snapshot={snapshot} />}
+              <Period points={points} />
               <Modules
+                comparison={comparison}
+                activity={credits}
                 snapshot={snapshot}
                 modules={scope.modules}
                 onSelect={(module) =>
                   update({
                     module,
+                    group: undefined,
+                    contributor: undefined,
                     operation: undefined,
                     action: undefined,
                     batch: undefined,
@@ -391,6 +434,7 @@ export function OpenApiDashboard() {
                   update({ view: 'endpoints', operation, usage: undefined })
                 }
               />
+              {!module && <Priorities plan={plan} />}
               <Work
                 key={module?.id ?? 'all'}
                 scope={scope}
@@ -443,6 +487,12 @@ function Callers({
           )
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+      {['unresolved', 'unbound'].includes(caller) && (
+        <TraceSummary
+          snapshot={snapshot}
+          callers={caller === 'unbound' ? unbound : unresolved}
+        />
+      )}
       <Section
         title="Caller evidence"
         description="Each unresolved record belongs to one group below. Select a reason to see the code behind it. A single function may call several endpoints."

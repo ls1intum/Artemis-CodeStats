@@ -42,7 +42,11 @@ export function Section({
 }
 
 export function State({ value }: { value: string }) {
-  return <Badge variant="outline">{value}</Badge>
+  return (
+    <Badge variant="outline">
+      {value === 'incomplete-analysis' ? 'Evidence gaps' : value}
+    </Badge>
+  )
 }
 
 export function Source({
@@ -208,8 +212,12 @@ export function Assessment({
     <div className="grid gap-2 rounded-md border p-3">
       <h3 className="font-medium">{title}</h3>
       <div>
-        <State value={value.state} />{' '}
-        {value.analysis && <State value={value.analysis} />}
+        {title === 'Production adoption' &&
+        value.state === 'incomplete-analysis' ? (
+          <Badge variant="outline">No confirmed caller</Badge>
+        ) : (
+          <State value={value.state} />
+        )}
       </div>
       <p className="text-sm">{value.reason ?? value.basis}</p>
       <Evidence provenance={provenance} locations={value.evidence} />

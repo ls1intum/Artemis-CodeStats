@@ -149,7 +149,10 @@ export function Analysis({
                           {o.webRelevance.state === 'relevant'
                             ? o.webRelevance.basis
                             : o.webRelevance.reason}{' '}
-                          · {o.adoption.state}
+                          ·{' '}
+                          {o.adoption.state === 'incomplete-analysis'
+                            ? 'No confirmed caller'
+                            : o.adoption.state}
                         </span>
                       </>
                     )}

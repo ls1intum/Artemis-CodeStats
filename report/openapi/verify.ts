@@ -2,6 +2,8 @@ import { execFileSync } from 'node:child_process'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { recognitionBuilder } from './recognition'
+import { isDeepStrictEqual } from 'node:util'
 import { generateReport, type GenerateOptions } from './generate'
 import { readSnapshot, validateArtifacts } from './artifacts'
 
@@ -14,7 +16,12 @@ export async function verifyReport(
     ['-C', options.repo, 'rev-parse', '--verify', `${options.ref}^{commit}`],
     { encoding: 'utf8' },
   ).trim()
-  const manifest = await validateArtifacts(options.output)
+  const credits = recognitionBuilder(options.repo)
+  const manifest = await validateArtifacts(options.output, credits.append)
+  if (!isDeepStrictEqual(credits.records, manifest.recognition ?? []))
+    throw new Error(
+      'OpenAPI contributor evidence does not match the retained snapshots and Git history',
+    )
   const entry = manifest.snapshots.find((s) => s.artemisCommit === commit)
   if (!entry)
     throw new Error(`Missing OpenAPI snapshot for pinned Artemis ${commit}`)

@@ -7,6 +7,7 @@ import {
   snapshotSchema,
   snapshotFileMatches,
   type Manifest,
+  type Snapshot,
 } from '../../src/features/openapi/model'
 
 export const sha256 = (value: string | Buffer) =>
@@ -43,7 +44,10 @@ export async function readSnapshot(
 }
 
 /** Validate retained history as well as new files, without changing artifacts. */
-export async function validateArtifacts(output: string) {
+export async function validateArtifacts(
+  output: string,
+  visit?: (entry: Manifest['snapshots'][number], snapshot: Snapshot) => void,
+) {
   const manifest = await readManifest(output)
   const listed = new Set([
     'index.json',
@@ -51,7 +55,10 @@ export async function validateArtifacts(output: string) {
   ])
   for (const file of await readdir(output))
     if (!listed.has(file)) throw new Error(`Unlisted OpenAPI artifact: ${file}`)
-  for (const entry of manifest.snapshots) await readSnapshot(output, entry)
+  for (const entry of manifest.snapshots) {
+    const { snapshot } = await readSnapshot(output, entry)
+    visit?.(entry, snapshot)
+  }
   const latestTime = manifest.snapshots
     .map((s) => s.analyzedAt)
     .sort()

@@ -75,6 +75,11 @@ export function Endpoints({
   const navigate = useNavigate({ from: '/openapi' })
   const { manual, generated } = usage(scope.operations)
   const observed = new Set([...manual, ...generated])
+  const unconfirmed = new Set(
+    scope.callers
+      .filter((c) => c.kind === 'production' && c.mapping !== 'resolved')
+      .flatMap((c) => c.operationIds),
+  )
   const suggestions = reviewTargets(snapshot, scope)
   const leads = scope.operations.filter(
     (o) => !observed.has(o) && suggestions.has(o.id),
@@ -260,13 +265,17 @@ export function Endpoints({
               <p className="text-sm">
                 Specification: <State value={operation.specification.state} />{' '}
                 Transport: <State value={operation.generatedTransport.state} />{' '}
-                Adoption: <State value={operation.adoption.state} /> Web:{' '}
-                <State value={operation.webRelevance.state} />
+                Web calls:{' '}
+                <State
+                  value={
+                    operation.adoption.state === 'incomplete-analysis'
+                      ? unconfirmed.has(operation.id)
+                        ? 'Only unconfirmed matches'
+                        : 'No confirmed caller'
+                      : operation.adoption.state
+                  }
+                />
               </p>
-              <Evidence
-                provenance={snapshot.provenance}
-                locations={operation.variants.map((variant) => variant.handler)}
-              />
             </>
           )}
         </PagedList>

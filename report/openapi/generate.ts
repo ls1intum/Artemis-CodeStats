@@ -47,6 +47,7 @@ import {
   reconcileSpecification,
   type Specification,
 } from './spec'
+import { recognitionBuilder } from './recognition'
 import { applicationScan } from './application-scan'
 import { analyzeGenerated, reconcileGenerated } from './generated'
 import {
@@ -1081,6 +1082,7 @@ export async function generateReport(
       'generated.ts',
       'adoption.ts',
       'application-scan.ts',
+      'recognition.ts',
       'evidence.ts',
       'artifacts.ts',
     ].map((file) => path.join(directory, file))
@@ -1372,6 +1374,41 @@ export async function generateReport(
       )
       if (scan) snapshot.applicationScan = scan
     }
+    // A source review survives unrelated revisions, but expires on any edit to
+    // the reviewed file. Endpoint and caller guards are checked again in the UI.
+    const reviewed = [
+      [
+        'src/main/webapp/app/communication/service/course-conversations.service.ts',
+        'b94b113f3b1ecabf0b2e4d2c4b59c20f8eafcb144002c3c1768069c10af45344',
+      ],
+      [
+        'src/main/webapp/app/communication/service/post.service.ts',
+        'd71db0eeea095f64f83187d52c71ad41b639afcd5a43ed4df6e02e05e45f2c3c',
+      ],
+      [
+        'src/main/webapp/app/atlas/shared/services/course-competency.service.ts',
+        '2342c45d7aa84c0a996ffd27ca6e8a62ba1e716c06c06eb29e587538109fa28a',
+      ],
+      [
+        'src/main/webapp/app/course/overview/course-home/course-home.service.ts',
+        '6af3c5045c01d58343ef8bfce498da52207b4c51ad2b2cd132dd4e311deb2079',
+      ],
+      [
+        'src/main/webapp/app/course/manage/exercises/exercise-variant-group.service.ts',
+        '296f8f49aadfe98498850de9563d853ae03ff1c18ae565ecca73b9af17c1cae2',
+      ],
+      [
+        'src/main/java/de/tum/cit/aet/artemis/tutorialgroup/web/TutorialGroupResource.java',
+        'c920053f7ce1f7e46deb6ecddd858582aef0670acbbccbc9ceeedcd6061cd943',
+      ],
+    ]
+      .filter(
+        ([file, digest]) =>
+          files.includes(file) &&
+          sha256(git('show', commit + ':' + file)) === digest,
+      )
+      .map(([file]) => file)
+    if (reviewed.length) snapshot.reviewedSources = reviewed
     const bytes = JSON.stringify(snapshotSchema.parse(snapshot)) + '\n'
     const history = existsSync(indexPath)
       ? (await readManifest(options.output)).snapshots.filter(
@@ -1379,7 +1416,7 @@ export async function generateReport(
         )
       : []
     // History stays byte-identical; never silently drop a missing or corrupt retained file.
-    for (const entry of history) await readSnapshot(options.output, entry)
+
     const entries = [
       ...history,
       {
@@ -1394,8 +1431,17 @@ export async function generateReport(
         compare(b.analyzedAt, a.analyzedAt) ||
         compare(a.artemisCommit, b.artemisCommit),
     )
+    const credits = recognitionBuilder(options.repo)
+    for (const entry of entries)
+      credits.append(
+        entry,
+        entry.artemisCommit === commit
+          ? snapshot
+          : (await readSnapshot(options.output, entry)).snapshot,
+      )
     const manifest = manifestSchema.parse({
       schemaVersion,
+      ...(credits.records.length && { recognition: credits.records }),
       generatedAt: entries[0].analyzedAt,
       snapshots: entries,
     })
