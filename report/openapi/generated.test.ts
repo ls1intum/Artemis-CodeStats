@@ -71,6 +71,49 @@ test('generated Observable implementations resolve aliases, injection, construct
   )
 })
 
+test('query strings joined to the question mark with a plus keep the path', () => {
+  const inventory = collect(
+    api(`private readonly basePath = '';
+    read(term: string): Observable<object> {
+      const queryParams = new URLSearchParams();
+      appendQueryParam(queryParams, 'term', term);
+      const queryString = queryParams.toString();
+      const query = queryString ? '?' + queryString : '';
+      const url = \`\${this.basePath}/api/text\${query}\`;
+      return this.http.get<object>(url);
+    }`),
+  )
+  assert.equal(inventory.complete, true)
+  assert.equal(
+    reconcileGenerated('GET /api/text', inventory).state,
+    'available',
+  )
+  const pathSuffix = collect(
+    api(
+      "read(id?: string) { return this.http.get(`/api/text${id ? '/' + id : ''}`); }",
+    ),
+  )
+  assert.equal(pathSuffix.complete, false)
+})
+
+test('an incomplete scan does not repeat every scanned file for each operation', () => {
+  const inventory = analyzeGenerated(
+    [
+      ...sources,
+      {
+        path: 'client/openapi/probe.ts',
+        content: api('read(url: string) { return this.http.get(url); }'),
+      },
+    ],
+    operations,
+    spec,
+  )
+  assert.equal(inventory.evidence.length, 3)
+  const transport = reconcileGenerated('POST /api/quiz/live', inventory)
+  assert.equal(transport.state, 'incomplete-analysis')
+  assert.deepEqual(transport.evidence, inventory.evidence.slice(0, 1))
+})
+
 test('separate and inline resource helpers retain GET identities alongside duplicate Observable methods', () => {
   const inventory = analyzeGenerated(sources, operations, spec)
   const read = reconcileGenerated('GET /api/items/{id}', inventory)
