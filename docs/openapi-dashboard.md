@@ -244,7 +244,8 @@ make manual usage mixed. `no-calls` requires complete analysis and does not esta
 
 New snapshots store generated-source scan evidence once. Missing-transport assessments reference
 that shared scan and retain a source anchor; the full scan remains available in endpoint details
-and Evidence. Historical snapshots with inline scan evidence remain readable.
+and Evidence. When the scan is incomplete, unresolved endpoints keep one source anchor and Evidence
+holds the full scan. Historical snapshots with inline scan evidence remain readable.
 
 Unique operations and production call sites are counted separately. Several callers can share one
 operation; GET and PUT on the same path are different operations. Forwarding implementations remain
