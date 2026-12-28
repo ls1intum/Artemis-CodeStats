@@ -201,9 +201,15 @@ export function analyzeGenerated(
           render(node.left, new Set(seen)) + render(node.right, new Set(seen))
         )
       if (ts.isConditionalExpression(node)) {
-        const prefix = ts.isTemplateExpression(node.whenTrue)
-          ? node.whenTrue.head.text
-          : literal(node.whenTrue)
+        let start = unwrap(node.whenTrue)
+        while (
+          ts.isBinaryExpression(start) &&
+          start.operatorToken.kind === ts.SyntaxKind.PlusToken
+        )
+          start = unwrap(start.left)
+        const prefix = ts.isTemplateExpression(start)
+          ? start.head.text
+          : literal(start)
         if (prefix?.startsWith('?') && literal(node.whenFalse) === '')
           return '?'
         if (
@@ -712,7 +718,9 @@ export function reconcileGenerated(
       }
     : {
         state: 'incomplete-analysis',
-        evidence: inventory.evidence.length ? inventory.evidence : undefined,
+        evidence: inventory.evidence.length
+          ? inventory.evidence.slice(0, 1)
+          : undefined,
         reason:
           'Unsupported or unparseable generated implementations prevent an absence claim; inspect generated diagnostics',
       }
